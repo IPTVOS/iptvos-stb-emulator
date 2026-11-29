@@ -93,6 +93,22 @@ public class DeviceProfileTests
     }
 
     [Fact]
+    public void Secret_values_cover_url_mac_spellings_and_serial()
+    {
+        var p = Valid();
+
+        var secrets = p.SecretValues();
+
+        Assert.Contains("https://portal.example/s/abcdef123/c/", secrets);
+        Assert.Contains("00:1A:79:00:00:01", secrets);
+        Assert.Contains("00%3A1A%3A79%3A00%3A00%3A01", secrets);
+        Assert.Contains("00-1A-79-00-00-01", secrets);
+        Assert.Contains("001A79000001", secrets);
+        Assert.Contains(p.EffectiveSerialNumber, secrets);
+        Assert.Empty(new DeviceProfile().SecretValues());
+    }
+
+    [Fact]
     public void Mag250_user_agent_names_the_box()
     {
         var ua = DeviceModels.Mag250.UserAgent;

@@ -51,6 +51,11 @@ public partial class App : Application
         // Secrets given on the command line or through the environment are
         // hidden in every log line, in addition to the generic patterns.
         var redactor = new Redactor([options.PortalUrl, options.Mac]);
+        if (profile is not null)
+        {
+            redactor.AddSecrets(profile.SecretValues());
+        }
+
         var logPath = options.OutputFolder is not null ? Path.Combine(options.OutputFolder, "app.log") : AppPaths.LogFile;
         _log = new AppLog(logPath, redactor);
         _log.Write("app", $"{ProductInfo.Name} {AppInfo.Version} on {Environment.OSVersion}");

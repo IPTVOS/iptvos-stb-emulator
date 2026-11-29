@@ -96,7 +96,7 @@ internal sealed class AutomationRunner
     {
         var dir = options.OutputFolder ?? Path.Combine(Path.GetTempPath(), "iptvos-stb-automation");
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "result.json"), result.ToJson());
+        File.WriteAllText(Path.Combine(dir, "result.json"), log.Redactor.Redact(result.ToJson()));
         log.Write("automation", result.Passed ? "PASSED" : "FAILED: " + result.Failure);
         window.Close();
         Application.Current.Shutdown(result.Passed ? 0 : 1);
@@ -268,5 +268,10 @@ internal sealed class AutomationRunner
         }
     }
 
-    private static string Short(string s) => s.Length > 500 ? s[..500] + "…" : s;
+    /// <summary>Redacts first, then shortens, so a cut never splits a key and leaves it readable.</summary>
+    private string Short(string s)
+    {
+        s = _log.Redactor.Redact(s);
+        return s.Length > 500 ? s[..500] + "…" : s;
+    }
 }

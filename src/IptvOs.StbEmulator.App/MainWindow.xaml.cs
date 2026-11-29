@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private PortalSurface? _surface;
     private PortalSession? _session;
     private RemoteWindow? _remote;
+    private int _sessionGeneration;
 
     internal MainWindow(ProfileFile file, DeviceProfile? profile, CommandLineOptions options, AppLog log, bool persist, AutomationScript? automation)
     {
@@ -80,7 +81,9 @@ public partial class MainWindow : Window
     private async Task StartSessionAsync(DeviceProfile profile)
     {
         StopSession();
+        var generation = ++_sessionGeneration;
         _profile = profile;
+        _log.Redactor.AddSecrets(profile.SecretValues());
         Title = $"{ProductInfo.Name} – {profile.Name} ({profile.DeviceModel.Id})";
         Placeholder.Visibility = Visibility.Collapsed;
         StatusText.Text = string.Empty;
@@ -93,6 +96,10 @@ public partial class MainWindow : Window
         Screen.Children.Add(surface);
         _surface = surface;
         await shown.Task;
+        if (generation != _sessionGeneration)
+        {
+            return; // a newer start replaced this one
+        }
 
         var session = new PortalSession(profile, _options, surface, _log);
         session.StatusChanged += text => StatusText.Text = text;
@@ -100,6 +107,10 @@ public partial class MainWindow : Window
         try
         {
             await session.StartAsync();
+        }
+        catch (OperationCanceledException) when (generation != _sessionGeneration)
+        {
+            return; // closed by a newer start
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -110,6 +121,11 @@ public partial class MainWindow : Window
                 AutomationRunner.Finish(this, _options, new AutomationResult(_automation.Name, false, [], "start failed: " + ex.Message), _log);
             }
 
+            return;
+        }
+
+        if (generation != _sessionGeneration)
+        {
             return;
         }
 

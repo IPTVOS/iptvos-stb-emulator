@@ -78,6 +78,35 @@ public sealed record DeviceProfile
     public static string DeriveSerialNumber(MacAddress mac) =>
         Hex(SHA256.HashData(Encoding.UTF8.GetBytes("iptvos-stb-emulator/serial/" + mac)))[..13].ToUpperInvariant();
 
+    /// <summary>
+    /// Values of this profile that must not appear in logs: the portal URL,
+    /// the MAC in its usual spellings and the serial number.
+    /// </summary>
+    public IReadOnlyList<string> SecretValues()
+    {
+        var values = new List<string>();
+        if (!string.IsNullOrWhiteSpace(PortalUrl))
+        {
+            values.Add(PortalUrl.Trim());
+        }
+
+        if (MacAddress.TryParse(Mac, out var mac))
+        {
+            var text = mac.ToString();
+            values.Add(text);
+            values.Add(text.Replace(":", "%3A", StringComparison.Ordinal));
+            values.Add(text.Replace(':', '-'));
+            values.Add(text.Replace(":", string.Empty, StringComparison.Ordinal));
+            values.Add(EffectiveSerialNumber);
+        }
+        else if (!string.IsNullOrWhiteSpace(SerialNumber))
+        {
+            values.Add(SerialNumber.Trim());
+        }
+
+        return values;
+    }
+
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();
