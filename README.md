@@ -16,7 +16,7 @@ Made by [IPTV OS](https://iptv-os.com).
 
 ## Status
 
-Test build (v0.1, unsigned). See
+Test build (v0.1, unsigned; see [Code signing policy](#code-signing-policy)). See
 [docs/release-notes/v0.1.0.md](docs/release-notes/v0.1.0.md) for what works,
 how to start it past SmartScreen and the known limits.
 
@@ -90,6 +90,60 @@ node --test tests/shim/stb-shim.test.mjs
 
 Official builds come only from the GitHub Actions workflow in
 `.github/workflows/ci.yml`; every run uploads an unsigned zip as an artefact.
+A `v*` tag builds that version without a suffix (the tag must match
+`VersionPrefix` in `Directory.Build.props`), and CI checks that our files carry
+the product name and version.
+
+## Uninstalling
+
+The zip build is not installed; it changes nothing outside its folder except
+your settings:
+
+1. Close the emulator.
+2. Delete the folder you extracted it to.
+3. To remove your profiles, browser data (cookies, portal storage) and logs as
+   well, delete `%LOCALAPPDATA%\IPTV OS\STB Emulator` (paste the path into the
+   Explorer address bar). Delete `%LOCALAPPDATA%\IPTV OS` if nothing else is
+   in it.
+
+The app writes nothing to the registry and adds no services, scheduled tasks or
+start-up entries. When an installer is published, it is removed in Windows
+**Settings → Apps → Installed apps**; step 3 still applies to your settings.
+
+## Privacy
+
+The app connects only to the portal you enter (and the servers that portal
+loads content and streams from), sending the MAC, serial and model of your
+profile the way a MAG box does. No telemetry, no data to IPTV OS. Details:
+[PRIVACY.md](PRIVACY.md).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
+
+Signing is being set up; the builds published so far are unsigned.
+
+- **What is signed:** only files built from this repository's source code by
+  the GitHub Actions workflow in `.github/workflows/ci.yml`: `IptvOsStbEmulator.exe`,
+  `IptvOsStbEmulator.dll` and `IptvOs.StbEmulator.Core.dll`, and the release
+  package that contains them. Nothing built on a developer's machine is signed.
+- **What is not signed by us:** the third-party files listed in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The .NET runtime and the
+  WebView2 files (`Microsoft.Web.WebView2.*.dll`, `WebView2Loader.dll`) keep
+  Microsoft's own signatures. `libmpv-2.dll` is the unmodified, unsigned
+  upstream LGPL build pinned in `build/libmpv.json`; we do not sign it, it is
+  only shipped inside our package.
+- **Committers and reviewers:** the repository owner
+  [k1meister](https://github.com/k1meister) and collaborators with write access
+  to [this repository](https://github.com/k1meister/iptvos-stb-emulator). Some
+  changes are prepared by coding agents run by the owner. Every change reaches
+  `main` through a pull request that is reviewed before it is merged; changes
+  from others come as pull requests from forks.
+- **Approvers:** the project owner, [k1meister](https://github.com/k1meister).
+  Each signing request is approved by hand.
+
+Privacy policy: [PRIVACY.md](PRIVACY.md).
 
 ## Repository layout
 
