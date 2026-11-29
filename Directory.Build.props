@@ -9,7 +9,7 @@
     <Product>IPTV OS STB Emulator</Product>
     <Company>IPTV OS contributors</Company>
     <Copyright>Copyright (c) 2026 IPTV OS contributors</Copyright>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionPrefix>0.1.1</VersionPrefix>
     <VersionSuffix Condition="'$(VersionSuffix)' == ''">dev</VersionSuffix>
 
     <!-- Reproducible builds: same commit, same SDK, same output. -->

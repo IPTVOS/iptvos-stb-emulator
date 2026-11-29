@@ -97,7 +97,9 @@ jobs:
         run: |
           if (-not (Test-Path out/app/libmpv-2.dll)) { throw "libmpv-2.dll is missing from the publish folder" }
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md, PRIVACY.md out/app/
-          Copy-Item docs/release-notes/v0.1.0.md out/app/RELEASE-NOTES.md
+          $prefix = dotnet msbuild src/IptvOs.StbEmulator.App -getProperty:VersionPrefix
+          if ($LASTEXITCODE -ne 0 -or -not $prefix) { throw "could not read VersionPrefix" }
+          Copy-Item "docs/release-notes/v$prefix.md" out/app/RELEASE-NOTES.md
           Copy-Item licenses out/app/licenses -Recurse
 
       - name: Check file metadata (product name and version)
