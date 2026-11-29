@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Shim\stb-shim.js" LogicalName="IptvOs.StbEmulator.Core.Shim.stb-shim.js" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="IptvOs.StbEmulator.Core.Tests" />
   </ItemGroup>
 
