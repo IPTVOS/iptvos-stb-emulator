@@ -29,6 +29,9 @@ public sealed record CommandLineOptions
     /// <summary>mpv video output list, e.g. "gpu,null" on machines without a GPU.</summary>
     public string? MpvVideoOutput { get; init; }
 
+    /// <summary>Start in developer mode: toolbar, status line and F12 developer tools.</summary>
+    public bool DeveloperMode { get; init; }
+
     public static string Usage => """
         IptvOsStbEmulator [options]
           --profile <file>          use this profile file (JSON) instead of the saved settings
@@ -42,6 +45,7 @@ public sealed record CommandLineOptions
           --output <folder>         automation output (result.json, log, screenshots)
           --user-data <folder>      browser data folder (cookies, storage)
           --mpv-vo <list>           mpv video output, e.g. gpu,null
+          --dev                     developer mode: toolbar, status line, F12 developer tools
         """;
 
     /// <param name="getEnv">Environment lookup (injected for tests).</param>
@@ -87,6 +91,7 @@ public sealed record CommandLineOptions
                 "--output" => o with { OutputFolder = Next() },
                 "--user-data" => o with { UserDataFolder = Next() },
                 "--mpv-vo" => o with { MpvVideoOutput = Next() },
+                "--dev" => o with { DeveloperMode = true },
                 _ => throw new ArgumentException($"Unknown option {a}."),
             };
         }

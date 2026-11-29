@@ -44,4 +44,12 @@ public class CommandLineOptionsTests
     {
         Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(args, _ => null));
     }
+
+    [Fact]
+    public void Dev_switches_on_developer_mode()
+    {
+        Assert.False(CommandLineOptions.Parse([], _ => null).DeveloperMode);
+        Assert.True(CommandLineOptions.Parse(["--dev"], _ => null).DeveloperMode);
+        Assert.Equal("x", CommandLineOptions.Parse(["--dev", "--portal", "x"], _ => null).PortalUrl);
+    }
 }

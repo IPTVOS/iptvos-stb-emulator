@@ -55,6 +55,12 @@ internal static partial class Win32
     public const int SRCCOPY = 0x00CC0020;
     public const int CAPTUREBLT = 0x40000000;
 
+    public const uint WM_SYSCOMMAND = 0x0112;
+    public const uint MF_STRING = 0x0000;
+    public const uint MF_GRAYED = 0x0001;
+    public const uint MF_CHECKED = 0x0008;
+    public const uint MF_SEPARATOR = 0x0800;
+
     public delegate nint WndProc(nint hwnd, uint msg, nint wParam, nint lParam);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -98,6 +104,17 @@ internal static partial class Win32
         public nint hwndTrack;
         public uint dwHoverTime;
     }
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetSystemMenu(nint hwnd, [MarshalAs(UnmanagedType.Bool)] bool revert);
+
+    [LibraryImport("user32.dll", EntryPoint = "AppendMenuW", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AppendMenu(nint menu, uint flags, nuint id, string? text);
+
+    [LibraryImport("user32.dll", EntryPoint = "ModifyMenuW", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ModifyMenu(nint menu, uint position, uint flags, nuint id, string? text);
 
     [LibraryImport("user32.dll", EntryPoint = "RegisterClassExW", SetLastError = true)]
     public static partial ushort RegisterClassEx(ref WNDCLASSEX wc);
