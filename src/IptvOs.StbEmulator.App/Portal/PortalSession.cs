@@ -90,7 +90,7 @@ internal sealed class PortalSession : IBoxHost, IDisposable
             web.SetVirtualHostNameToFolderMapping(CommandLineOptions.FixtureHost, Path.GetFullPath(_options.FixtureFolder), CoreWebView2HostResourceAccessKind.Allow);
         }
 
-        await web.AddScriptToExecuteOnDocumentCreatedAsync(ShimScript.Build(_profile, AppInfo.Version));
+        await web.AddScriptToExecuteOnDocumentCreatedAsync(ShimScript.Build(_profile, AppInfo.Version, _policy));
         ThrowIfDisposed();
         SetCookies(web);
 

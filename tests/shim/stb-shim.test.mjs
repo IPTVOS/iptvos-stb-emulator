@@ -14,10 +14,18 @@ const CONFIG = {
   imageVersion: '218', imageVersionCurrent: '0.2.18-250', imageDesc: 'IPTV OS STB Emulator 0.1.0',
   vendor: 'IPTV OS', hardwareVersion: '1.7-BD-00', uid: 'f'.repeat(64),
   apiVersion: 'JS API version: 343; STB API version: 343; Player Engine version: 0x0',
-  lang: 'en', timezone: 'Europe/Berlin', tvsystem: '720p-50', graphicres: '1280', width: 1280, height: 720, volume: 70
+  lang: 'en', timezone: 'Europe/Berlin', tvsystem: '720p-50', graphicres: '1280', width: 1280, height: 720, volume: 70,
+  origins: ['https://portal.example']
 };
 
-function browser({ config = CONFIG, top = null, withWebview = true } = {}) {
+// A top window on another origin: reading its location throws, as in a browser.
+function crossOriginTop(origin = 'https://other.example') {
+  const w = { gSTB: undefined };
+  Object.defineProperty(w, 'location', { get() { throw new Error('SecurityError: blocked a frame with origin ' + origin); } });
+  return w;
+}
+
+function browser({ config = CONFIG, top = null, withWebview = true, href = 'https://portal.example/c/', origin = new URL(href).origin } = {}) {
   const posted = [];
   const listeners = [];
   const dispatched = [];
@@ -29,7 +37,7 @@ function browser({ config = CONFIG, top = null, withWebview = true } = {}) {
   const body = { dispatchEvent: (e) => { dispatched.push(e); return true; } };
   const window = {
     KeyboardEvent,
-    location: { href: 'https://portal.example/c/', reload() {} },
+    location: { href, origin, reload() {} },
     history: { back() {}, forward() {} },
     localStorage: {
       get length() { return storage.size; },
@@ -255,4 +263,49 @@ test('ready is posted on DOMContentLoaded', () => {
   const b = browser();
   b.fire('DOMContentLoaded');
   assert.deepEqual(b.posted.at(-1), { t: 'ready', url: 'https://portal.example/c/', title: 'Portal' });
+});
+
+const BOX_OBJECTS = ['gSTB', 'stbStorage', 'stbEvent', 'stbWebWindow', 'stbWindowMgr', 'stbDownloadManager', 'stbUpdate', 'timeShift', 'pvrManager'];
+
+test('a cross-origin frame in the portal gets no box API and no identity', () => {
+  const top = browser();
+  const ad = browser({ href: 'https://ads.example/banner.html', top: crossOriginTop('https://portal.example') });
+  for (const n of BOX_OBJECTS) assert.equal(ad.window[n], undefined, n);
+  assert.deepEqual(ad.posted, []);
+  assert.equal(top.window.gSTB.GetDeviceMacAddress(), CONFIG.mac);
+});
+
+test('a page on another origin (a link the portal opened) gets no box API', () => {
+  const page = browser({ href: 'https://elsewhere.example/' });
+  for (const n of BOX_OBJECTS) assert.equal(page.window[n], undefined, n);
+  page.fire('DOMContentLoaded');
+  assert.deepEqual(page.posted, []);
+});
+
+test('a portal-origin frame under a page on another origin gets no box API', () => {
+  const frame = browser({ top: crossOriginTop('https://elsewhere.example') });
+  assert.equal(frame.window.gSTB, undefined);
+});
+
+test('origins are compared exactly: scheme, host and port', () => {
+  for (const href of ['http://portal.example/c/', 'https://portal.example:8443/c/', 'https://sub.portal.example/c/', 'https://portal.example.evil.example/']) {
+    assert.equal(browser({ href }).window.gSTB, undefined, href);
+  }
+  assert.equal(typeof browser({ href: 'https://PORTAL.example/c/' }).window.gSTB, 'object');
+});
+
+test('a document with an opaque origin (sandboxed frame, data: URL) gets no box API', () => {
+  const b = browser({ config: { ...CONFIG, origins: ['null'] }, href: 'data:text/html,x', origin: 'null' });
+  assert.equal(b.window.gSTB, undefined);
+});
+
+test('no trusted origins (or none in the config) means no box API anywhere', () => {
+  assert.equal(browser({ config: { ...CONFIG, origins: [] } }).window.gSTB, undefined);
+  const { origins, ...withoutOrigins } = CONFIG;
+  assert.equal(browser({ config: withoutOrigins }).window.gSTB, undefined);
+});
+
+test('a second trusted origin (LoadURL target) gets the box API', () => {
+  const b = browser({ config: { ...CONFIG, origins: ['https://portal.example', 'https://second.example'] }, href: 'https://second.example/app/' });
+  assert.equal(b.window.gSTB.GetDeviceMacAddress(), CONFIG.mac);
 });
