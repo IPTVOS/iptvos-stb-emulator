@@ -23,13 +23,11 @@ public sealed class SourcePolicy
     public IReadOnlyCollection<string> TrustedOrigins => _origins;
 
     /// <summary>Trusts the origin of <paramref name="url"/> (the portal, or a page the box was sent to by <c>LoadURL</c>).</summary>
-    public void Trust(string? url)
-    {
-        if (OriginOf(url) is { } origin)
-        {
-            _origins.Add(origin);
-        }
-    }
+    /// <returns>True if the origin was not trusted before.</returns>
+    public bool Trust(string? url) => OriginOf(url) is { } origin && _origins.Add(origin);
+
+    /// <summary>True if <paramref name="url"/> is a web page on a trusted origin.</summary>
+    public bool IsTrusted(string? url) => OriginOf(url) is { } origin && _origins.Contains(origin);
 
     /// <summary>
     /// A message may drive the box only if the sending document and the top
@@ -76,6 +74,11 @@ public sealed class SourcePolicy
         return u.Scheme.ToLowerInvariant() is "http" or "https" or "udp" or "rtp" or "rtsp" or "rtmp";
     }
 
+    /// <summary>
+    /// The origin of an http or https URL in the form a browser gives as
+    /// <c>location.origin</c>: lower case, ASCII (punycode) host, port only
+    /// when it is not the default.
+    /// </summary>
     public static string? OriginOf(string? url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps) || string.IsNullOrEmpty(u.Host))
@@ -83,6 +86,8 @@ public sealed class SourcePolicy
             return null;
         }
 
-        return u.GetLeftPart(UriPartial.Authority).ToLowerInvariant();
+        var host = u.HostNameType == UriHostNameType.IPv6 ? u.Host : u.IdnHost;
+        var origin = u.Scheme + "://" + host + (u.IsDefaultPort ? string.Empty : ":" + u.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return origin.ToLowerInvariant();
     }
 }
