@@ -78,7 +78,8 @@ WPF MainWindow
   its `RootVisualTarget` is the composition target's root visual. With a
   transparent `DefaultBackgroundColor`, every pixel the portal leaves
   transparent shows the video below.
-- `gSTB.SetViewport(x, y, w, h)` and `SetPIG` move and resize `VideoWindow`
+- `gSTB.SetViewport(sizeX, sizeY, offsetX, offsetY)` (size first, as in
+  Infomir's documentation) and `SetPIG` move and resize `VideoWindow`
   inside `PortalSurface`; full-screen video is the whole surface.
 - In visual hosting the host must forward mouse input itself
   (`CompositionController.SendMouseInput` / `SendPointerInput`) and set the
@@ -184,3 +185,40 @@ and display are done on the owner's PC. If step 1–3 fails, we move to fallback
 - Everything that does not touch Windows (profiles, MAC handling, key tables,
   the message protocol between shim and host) lives in `Core` and is tested on
   every push on both Linux and Windows.
+
+## Implementation notes (Phase 1, v0.1)
+
+- `PortalSurface` (an `HwndHost`) is the window above; `IDCompositionDevice`
+  is created with `DCompositionCreateDevice2(NULL, …)` and only the calls
+  needed (`CreateTargetForHwnd` topmost, `CreateVisual`, `SetRoot`,
+  `Commit`) are bound through the vtable. The video window is created
+  disabled, and libmpv's own child window inside it is disabled after
+  playback starts, so mouse input over the video reaches the surface, which
+  forwards it to the page.
+- The box screen keeps the profile's aspect ratio: a small WPF panel
+  letterboxes the surface, and the WebView's `RasterizationScale` is
+  `surface width / profile width`, so the page sees
+  `window.innerWidth == 1280` (or 1920) like on a box and portal
+  coordinates map 1:1 to the video rectangle.
+- The page talks to the host only through web messages (no host objects):
+  every getter a portal calls synchronously is answered from the shim's
+  state, which the host keeps current.
+- Remote keys: keys the browser already produces with the box's key code
+  (arrows, Enter, Backspace, Esc, digits, Tab, PageUp/Down, Alt+letter,
+  numpad +/−) pass through. The host maps F1–F11, Ctrl+F12 and media keys to
+  remote buttons and dispatches them in the page with the documented code and
+  modifier (colour keys 112–115 with Ctrl). F12 opens DevTools.
+- libmpv: a pinned LGPL Windows build (`build/libmpv.json`), fetched and
+  SHA-256 checked by CI, never committed.
+
+### Validation status
+
+Phase 1 adds an automated check on `windows-latest`
+(`tests/e2e/fixture.json` against `tests/fixtures/portal`): box API defined
+before the first script of the page and of a frame, user agent and cookies,
+key codes, `gSTB.Play` through libmpv with stbEvent 2/4/1/5, position and
+video info, `SetViewport`. It saves screenshots of the page and of the
+composed screen as a CI artefact. GitHub's runners have no GPU, so CI runs
+mpv with `vo=gpu,null`; the log records which output was used. Whether the
+page is drawn above the video on a real display, and mouse input over the
+video, are checked by looking at the screenshots and on the owner's PC.
