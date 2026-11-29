@@ -37,12 +37,12 @@ public class ShimScriptTests
     [Fact]
     public void Config_values_cannot_break_out_of_the_literal()
     {
-        var hostile = Profile with { TimeZone = "</script><script>alert(1)</script> " };
+        var hostile = Profile with { TimeZone = "</script><script>alert(1)</script>\\u2028" };
 
         var script = ShimScript.Build(hostile, "0.1.0");
 
         Assert.DoesNotContain("</script>", script, StringComparison.Ordinal);
-        Assert.DoesNotContain(" ", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\u2028", script, StringComparison.Ordinal);
     }
 
     [Fact]
