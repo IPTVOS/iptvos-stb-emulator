@@ -9,7 +9,9 @@
     <Product>IPTV OS STB Emulator</Product>
     <Company>IPTV OS contributors</Company>
     <Copyright>Copyright (c) 2026 IPTV OS contributors</Copyright>
-    <VersionPrefix>0.1.1</VersionPrefix>
+    <!-- The one place for the version. A release tag must match it:
+         v0.2.0 or v0.2.0-beta.1 for 0.2.0 (see .github/workflows/release.yml). -->
+    <VersionPrefix>0.2.0</VersionPrefix>
     <VersionSuffix Condition="'$(VersionSuffix)' == ''">dev</VersionSuffix>
 
     <!-- Reproducible builds: same commit, same SDK, same output. -->

@@ -16,9 +16,9 @@ Made by [IPTV OS](https://iptv-os.com).
 
 ## Status
 
-Test build (v0.1.1, unsigned; see [Code signing policy](#code-signing-policy)). See
-[docs/release-notes/v0.1.1.md](docs/release-notes/v0.1.1.md) for what works,
-how to start it past SmartScreen and the known limits.
+Test builds, unsigned (see [Code signing policy](#code-signing-policy)). See
+[docs/release-notes](docs/release-notes) for what works, how to start it past
+SmartScreen and the known limits.
 
 | Area | State |
 |---|---|
@@ -28,12 +28,44 @@ how to start it past SmartScreen and the known limits.
 | Video (libmpv) under the page, `SetViewport` / `SetPIG` | v0.1 |
 | Remote: keyboard map and on-screen remote, F12 DevTools (developer mode) | v0.1 |
 | Box screen only; toolbar in developer mode, full screen | v0.1.1 |
+| Installer (Setup.exe), updates from GitHub Releases | v0.2 |
 | Track selection, timeshift, more model profiles | planned (Phase 2) |
 | Signed builds, Microsoft Store | planned (later) |
 
+## Install
+
+Download from [Releases](https://github.com/k1meister/iptvos-stb-emulator/releases):
+
+- **`IptvOsStbEmulator-win-Setup.exe`** (recommended). Installs for your
+  Windows user only, into `%LOCALAPPDATA%\IptvOsStbEmulator`, with no
+  administrator prompt; adds a desktop and a Start menu shortcut and an
+  entry in Settings → Apps to uninstall it. The installed copy updates itself
+  (see below).
+- `IptvOsStbEmulator-win-Portable.zip`: extract anywhere and start
+  `IptvOsStbEmulator.exe`. Does not update itself.
+- `SHA256SUMS.txt`: checksums of the files above.
+
+The builds are not code-signed yet, so SmartScreen may warn: **More info** →
+**Run anyway**.
+
+**Updates.** An installed copy checks GitHub Releases when it starts and
+from the title bar menu (right-click the title bar) → **Check for updates**,
+downloads in the background and shows
+"Update ready – Restart now / Later" ("Later" installs it at the next start).
+Only stable releases are offered unless you tick **Include pre-releases** in
+the same menu. No token or account is used, and nothing about you or your
+portal is sent. There is no update check in `--automation` runs, in the
+portable copy or in builds that were not installed with Setup.exe.
+
+**Where your data is.** Profiles: `%APPDATA%\IPTV OS\STB Emulator`
+(`profiles.json`, `settings.json`). Browser data and logs:
+`%LOCALAPPDATA%\IPTV OS\STB Emulator`. Updates and uninstalling leave both
+alone; delete them by hand to remove everything.
+
 ## Using it
 
-1. Extract the zip and start `IptvOsStbEmulator.exe`.
+1. Start **IPTV OS STB Emulator** from the Start menu (or
+   `IptvOsStbEmulator.exe` from the portable folder).
 2. In **Settings**, enter the portal URL your provider gave you. A random MAC
    address (`00:1A:79:…`) is filled in; change it to the one your provider
    registered. Choose the model.
@@ -102,34 +134,55 @@ Tests of the box API script run with Node (no packages needed):
 node --test tests/shim/stb-shim.test.mjs
 ```
 
-Official builds come only from the GitHub Actions workflow in
-`.github/workflows/ci.yml`; every run uploads an unsigned zip as an artefact.
-A `v*` tag builds that version without a suffix (the tag must match
-`VersionPrefix` in `Directory.Build.props`), and CI checks that our files carry
-the product name and version.
+The installer is made with [Velopack](https://github.com/velopack/velopack)
+(`vpk`, pinned in `.config/dotnet-tools.json`) from that folder:
+
+```powershell
+./build/pack-velopack.ps1 -Version 0.2.0-dev -PackDir out/app -OutputDir artifacts/velopack -ReleaseNotes docs/release-notes/v0.2.0.md
+```
+
+Official builds come only from GitHub Actions. `.github/workflows/ci.yml`
+uploads an unsigned zip and `IptvOsStbEmulator-win-Setup.exe` as artefacts on
+every run, checks that our files carry the product name and version, and tests
+a silent install, start and uninstall of the Setup.exe
+(`build/smoke-install.ps1`). A `v*` tag builds that version without the CI
+suffix; the tag must match `VersionPrefix` in `Directory.Build.props`.
+`.github/workflows/release.yml` runs when a maintainer pushes a tag `vX.Y.Z`
+(draft release) or `vX.Y.Z-beta.N` (pre-release): `docs/release-notes/vX.Y.Z.md`
+must exist (start from `docs/release-notes/TEMPLATE.md`). It uploads Setup.exe,
+the portable zip, the update packages (`*-full.nupkg`, `*-delta.nupkg`),
+`releases.win.json` and `SHA256SUMS.txt` to the GitHub Release.
 
 ## Uninstalling
 
-The zip build is not installed; it changes nothing outside its folder except
-your settings:
+**Installed with Setup.exe:** Windows **Settings → Apps → Installed apps →
+IPTV OS STB Emulator → Uninstall**. This removes the app from
+`%LOCALAPPDATA%\IptvOsStbEmulator`, its shortcuts and its uninstall entry.
 
-1. Close the emulator.
-2. Delete the folder you extracted it to.
-3. To remove your profiles, browser data (cookies, portal storage) and logs as
-   well, delete `%LOCALAPPDATA%\IPTV OS\STB Emulator` (paste the path into the
-   Explorer address bar). Delete `%LOCALAPPDATA%\IPTV OS` if nothing else is
-   in it.
+**Portable zip or the plain CI zip:** close the emulator and delete the
+folder you extracted it to.
 
-The app writes nothing to the registry and adds no services, scheduled tasks or
-start-up entries. When an installer is published, it is removed in Windows
-**Settings → Apps → Installed apps**; step 3 still applies to your settings.
+Either way your settings stay, so a reinstall finds them again. To remove them
+as well, delete `%APPDATA%\IPTV OS\STB Emulator` (profiles, settings) and
+`%LOCALAPPDATA%\IPTV OS\STB Emulator` (browser data such as cookies and
+portal storage, logs; also where 0.1.x kept the profiles). Paste the path into
+the Explorer address bar. Delete the `IPTV OS` folders if nothing else is in
+them.
+
+Apart from the per-user uninstall entry that Setup.exe adds (and removes), the
+app writes nothing to the registry and adds no services, scheduled tasks or
+start-up entries.
 
 ## Privacy
 
-The app connects only to the portal you enter (and the servers that portal
-loads content and streams from), sending the MAC, serial and model of your
-profile the way a MAG box does. No telemetry, no data to IPTV OS. Details:
-[PRIVACY.md](PRIVACY.md).
+The app connects to the portal you enter (and the servers that portal loads
+content and streams from), sending the MAC, serial and model of your profile
+the way a MAG box does. A copy installed with Setup.exe also asks GitHub
+(`api.github.com`, and GitHub's download servers when there is an update) for
+new releases of this project, at start and when you choose Check for updates
+in the title bar menu; it sends no account, token or data about you or your
+portal, and you can turn it off (title bar menu → Check for updates on
+start). No telemetry, no data to IPTV OS. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Code signing policy
 
@@ -139,15 +192,18 @@ certificate by [SignPath Foundation](https://signpath.org).
 Signing is being set up; the builds published so far are unsigned.
 
 - **What is signed:** only files built from this repository's source code by
-  the GitHub Actions workflow in `.github/workflows/ci.yml`: `IptvOsStbEmulator.exe`,
-  `IptvOsStbEmulator.dll` and `IptvOs.StbEmulator.Core.dll`, and the release
-  package that contains them. Nothing built on a developer's machine is signed.
+  the GitHub Actions workflows in `.github/workflows/` (`ci.yml`,
+  `release.yml`): `IptvOsStbEmulator.exe`, `IptvOsStbEmulator.dll` and
+  `IptvOs.StbEmulator.Core.dll`, and the release package that contains them.
+  Nothing built on a developer's machine is signed.
 - **What is not signed by us:** the third-party files listed in
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The .NET runtime and the
   WebView2 files (`Microsoft.Web.WebView2.*.dll`, `WebView2Loader.dll`) keep
   Microsoft's own signatures. `libmpv-2.dll` is the unmodified, unsigned
   upstream LGPL build pinned in `build/libmpv.json`; we do not sign it, it is
-  only shipped inside our package.
+  only shipped inside our package. `Update.exe` and the Setup.exe stub are
+  Velopack's (MIT); whether the installer is signed is decided when signing
+  is set up.
 - **Committers and reviewers:** the repository owner
   [k1meister](https://github.com/k1meister) and collaborators with write access
   to [this repository](https://github.com/k1meister/iptvos-stb-emulator). Some
@@ -169,7 +225,7 @@ src/IptvOs.StbEmulator.App    WPF desktop app (Windows only): WebView2, libmpv
 tests/IptvOs.StbEmulator.Core.Tests   unit tests (any OS)
 tests/shim                    Node tests of the box API script (any OS)
 tests/fixtures, tests/e2e     local test portal and end-to-end scripts (CI, Windows)
-build/                        pinned libmpv build and its download script
+build/                        pinned libmpv build, Velopack packing, install test
 docs/adr/                     architecture decision records
 ```
 
