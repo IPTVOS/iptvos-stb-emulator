@@ -1,8 +1,10 @@
 # Privacy policy
 
 IPTV OS STB Emulator does not send any information to other networked systems
-unless the user asks for it: it connects to the portal the user enters, and to
-nothing else on its own.
+unless the user asks for it: it connects to the portal the user enters. The
+only connection it makes on its own is the update check of a copy installed
+with Setup.exe, which asks GitHub whether there is a new release of this
+project; it sends nothing about the user and can be turned off.
 
 This file describes the app as built from this repository. If a change makes
 the app send something new, this file is updated in the same pull request.
@@ -28,22 +30,42 @@ opened by the video engine (libmpv) with the same user agent. Which servers
 these are, and what they do with the requests, is up to the portal and your
 provider; their privacy policies apply.
 
+**To GitHub, to look for updates (installed copies only).** A copy installed
+with `IptvOsStbEmulator-win-Setup.exe` asks GitHub for the list of releases of
+<https://github.com/k1meister/iptvos-stb-emulator> when it starts and when you
+choose Help → **Check for updates**. If there is a newer release, it downloads
+the update package from GitHub's download servers. These are plain HTTPS
+requests to `api.github.com` and GitHub's file servers, without an account or
+token; like any web request they show GitHub your IP address. No profile
+data (portal URL, MAC, serial), no usage data and no identifier is sent.
+GitHub's handling of these requests is described in the
+[GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+Help → **Check for updates on start** turns the automatic check off. The
+portable zip, the plain zip from CI and automation runs (`--automation`) never
+check for updates.
+
 **Nothing else.** The app has no telemetry, no analytics, no crash reporting
 and no accounts. It sends no data to IPTV OS or to the developers of this
-project. It does not check for updates (there is no update check in this
-version).
+project.
 
 The **Made with IPTV OS** link in the window opens <https://iptv-os.com> in
 your default browser, and only when you click it.
 
 ## What is stored on your PC
 
-Everything stays in your Windows user profile, in
-`%LOCALAPPDATA%\IPTV OS\STB Emulator`:
+Everything stays in your Windows user profile. Settings are in
+`%APPDATA%\IPTV OS\STB Emulator` (v0.1.0 kept `profiles.json` in the
+`%LOCALAPPDATA%` folder below; it is moved on the first start):
 
 | Path | Contents |
 |---|---|
 | `profiles.json` | your profiles: name, portal URL, MAC, serial, model, resolution, language, time zone, user agent |
+| `settings.json` | whether to check for updates on start, and whether to include pre-releases |
+
+Browser data and logs are in `%LOCALAPPDATA%\IPTV OS\STB Emulator`:
+
+| Path | Contents |
+|---|---|
 | `browser\<profile>` | the embedded browser's data for that profile: cookies, local storage (including `stbStorage`), cache |
 | `logs\app.log` | log of the last run; the profile's portal URL and serial, portal keys, stream credentials and the last three bytes of MAC addresses are masked |
 
@@ -62,6 +84,9 @@ see [Uninstalling](README.md#uninstalling).
   page, and follows your Windows diagnostic data settings.
 - **libmpv** plays the streams the portal asks for. It has no telemetry; it
   only connects to the stream addresses it is given.
+- **Velopack** installs, updates and uninstalls the app. It has no telemetry;
+  it only makes the update requests to GitHub described above, and writes a
+  local log of its install and update steps.
 
 Other components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
