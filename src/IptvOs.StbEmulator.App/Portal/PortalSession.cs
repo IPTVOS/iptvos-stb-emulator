@@ -5,6 +5,7 @@ using IptvOs.StbEmulator.Core;
 using IptvOs.StbEmulator.Core.Bridge;
 using IptvOs.StbEmulator.Core.Input;
 using IptvOs.StbEmulator.Core.Player;
+using IptvOs.StbEmulator.Core.Security;
 using IptvOs.StbEmulator.Core.Shim;
 using Microsoft.Web.WebView2.Core;
 
@@ -21,6 +22,9 @@ internal sealed class PortalSession : IBoxHost, IDisposable
     private readonly PortalSurface _surface;
     private readonly AppLog _log;
     private readonly List<CoreWebView2Frame> _frames = [];
+    private readonly SourcePolicy _policy;
+    private bool _disposed;
+    private bool _ownNavigation;
     private MpvEngine? _engine;
     private BoxController? _box;
     private CoreWebView2? _web;
@@ -31,6 +35,7 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         _options = options;
         _surface = surface;
         _log = log;
+        _policy = new SourcePolicy(profile.PortalUrl, allowLocalSources: options.FixtureFolder is not null);
     }
 
     /// <summary>Short status for the title bar ("Loading…", "Playing", errors).</summary>
@@ -61,9 +66,11 @@ internal sealed class PortalSession : IBoxHost, IDisposable
             AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required --no-first-run",
         };
         var environment = await CoreWebView2Environment.CreateAsync(null, userData, envOptions);
+        ThrowIfDisposed();
         _log.Write("app", "WebView2 runtime " + environment.BrowserVersionString);
 
         var web = await _surface.CreateWebViewAsync(environment);
+        ThrowIfDisposed();
         _web = web;
 
         var s = web.Settings;
@@ -84,15 +91,24 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         }
 
         await web.AddScriptToExecuteOnDocumentCreatedAsync(ShimScript.Build(_profile, AppInfo.Version));
+        ThrowIfDisposed();
         SetCookies(web);
 
-        web.WebMessageReceived += (_, e) => OnPageMessage(e.WebMessageAsJson);
+        web.WebMessageReceived += (_, e) => OnPageMessage(e.WebMessageAsJson, e.Source);
         web.FrameCreated += (_, e) => TrackFrame(e.Frame);
         web.NavigationStarting += (_, e) => Status("Loading " + e.Uri);
         web.NavigationCompleted += (_, e) =>
         {
             _log.Write("web", e.IsSuccess ? "navigation completed" : "navigation failed: " + e.WebErrorStatus);
             Status(e.IsSuccess ? string.Empty : "Portal did not load: " + e.WebErrorStatus);
+            if (e.IsSuccess && _ownNavigation)
+            {
+                // The portal URL (or a LoadURL target) may redirect to another
+                // host; the page it ends on is the portal.
+                _policy.Trust(web.Source);
+            }
+
+            _ownNavigation = false;
             if (!e.IsSuccess)
             {
                 // A box reports no video until the next Play.
@@ -103,9 +119,16 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         };
         web.NewWindowRequested += (_, e) =>
         {
-            // A box has a single browser window.
+            // A box has a single browser window; only web pages open in it.
             e.Handled = true;
-            web.Navigate(e.Uri);
+            if (SourcePolicy.IsNavigable(e.Uri))
+            {
+                web.Navigate(e.Uri);
+            }
+            else
+            {
+                _log.Write("web", "refused to open a new window for " + e.Uri);
+            }
         };
         web.ProcessFailed += (_, e) => _log.Write("web", "browser process failed: " + e.ProcessFailedKind + " " + e.Reason);
         web.WindowCloseRequested += (_, _) => _log.Write("web", "window.close() ignored");
@@ -122,7 +145,7 @@ internal sealed class PortalSession : IBoxHost, IDisposable
                 }
             },
             line => _log.Write("player", line));
-        _box = new BoxController(_engine, this, _profile.ScreenResolution);
+        _box = new BoxController(_engine, this, _profile.ScreenResolution, _policy);
         _box.EventSent += code =>
         {
             EventsSinceLastPlay.Add(code);
@@ -139,6 +162,7 @@ internal sealed class PortalSession : IBoxHost, IDisposable
 
         _log.Write("app", $"profile '{_profile.Name}': model {_profile.DeviceModel.Id}, {_profile.ScreenResolution}, MAC {_profile.Mac}");
         _log.Write("app", "opening " + _profile.PortalUrl);
+        _ownNavigation = true;
         web.Navigate(_profile.PortalUrl);
         _surface.FocusPage();
     }
@@ -194,7 +218,16 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         }
 
         var target = Uri.TryCreate(new Uri(_web.Source), url, out var abs) ? abs.AbsoluteUri : url;
+        if (!SourcePolicy.IsNavigable(target))
+        {
+            _log.Write("web", "refused LoadURL " + target + " (only http and https pages)");
+            return;
+        }
+
+        // The portal sent the box to this page: like on a box, that page may use the box API.
+        _policy.Trust(target);
         _log.Write("web", "LoadURL " + target);
+        _ownNavigation = true;
         _web.Navigate(target);
     }
 
@@ -202,14 +235,30 @@ internal sealed class PortalSession : IBoxHost, IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _engine?.Dispose();
         _engine = null;
     }
 
+    /// <summary>The session was closed (e.g. new settings) while it was still starting.</summary>
+    private void ThrowIfDisposed()
+    {
+        if (_disposed)
+        {
+            throw new OperationCanceledException("The portal session was closed while it was starting.");
+        }
+    }
+
     private static readonly PageMessage StopCall = new(PageMessageKind.Call, "Stop", [], string.Empty);
 
-    private void OnPageMessage(string json)
+    private void OnPageMessage(string json, string source)
     {
+        if (!_policy.AcceptsMessage(source, _web?.Source))
+        {
+            _log.Write("api", "ignored a message from " + (SourcePolicy.OriginOf(source) ?? "an untrusted page") + " (not the portal's origin)");
+            return;
+        }
+
         if (!PageMessage.TryParse(json, out var m))
         {
             _log.Write("api", "ignored message from page");
@@ -250,7 +299,7 @@ internal sealed class PortalSession : IBoxHost, IDisposable
     private void TrackFrame(CoreWebView2Frame frame)
     {
         _frames.Add(frame);
-        frame.WebMessageReceived += (_, e) => OnPageMessage(e.WebMessageAsJson);
+        frame.WebMessageReceived += (_, e) => OnPageMessage(e.WebMessageAsJson, e.Source);
         frame.Destroyed += (_, _) => _frames.Remove(frame);
     }
 
