@@ -22,7 +22,9 @@ internal sealed class PortalSession : IBoxHost, IDisposable
     private readonly CommandLineOptions _options;
     private readonly PortalSurface _surface;
     private readonly AppLog _log;
-    private readonly List<CoreWebView2Frame> _frames = [];
+    // Frames and the URL of their document (last NavigationStarting or
+    // message); a CoreWebView2Frame has no URL of its own.
+    private readonly Dictionary<CoreWebView2Frame, string?> _frames = [];
     private readonly SourcePolicy _policy;
     private readonly List<(int Version, string Id)> _shimScripts = [];
     private bool _disposed;
@@ -188,6 +190,20 @@ internal sealed class PortalSession : IBoxHost, IDisposable
             return;
         }
 
+        if (!TopIsPortal)
+        {
+            // A page that is not the portal has no box API and gets no host
+            // messages; Back still leaves it, as a box browser would.
+            _log.Write("key", button + " (not sent: the page is not the portal)");
+            if (button == RemoteButton.Back && _web.CanGoBack)
+            {
+                _web.GoBack();
+            }
+
+            return;
+        }
+
+        // Keys go to the top document only; its shim dispatches them.
         _log.Write("key", button.ToString());
         _web.PostWebMessageAsJson(HostMessage.Key(RemoteKeys.For(button)));
         _surface.FocusPage();
@@ -203,6 +219,11 @@ internal sealed class PortalSession : IBoxHost, IDisposable
 
     public void SetVideoRect(VideoRect rect) => _surface.SetVideoRect(rect);
 
+    /// <summary>
+    /// Sends state, player events and keys to the portal: the top document
+    /// and frames, each only if it may also talk to the box (same rule as for
+    /// its messages). Third-party frames and other pages get nothing.
+    /// </summary>
     public void SendToPage(string json)
     {
         if (_web is null)
@@ -210,14 +231,24 @@ internal sealed class PortalSession : IBoxHost, IDisposable
             return;
         }
 
-        _web.PostWebMessageAsJson(json);
-        foreach (var f in _frames)
+        var top = _web.Source;
+        if (_policy.AcceptsMessage(top, top))
         {
+            _web.PostWebMessageAsJson(json);
+        }
+
+        foreach (var (frame, url) in _frames.ToList())
+        {
+            if (!_policy.AcceptsMessage(url, top))
+            {
+                continue;
+            }
+
             try
             {
-                f.PostWebMessageAsJson(json);
+                frame.PostWebMessageAsJson(json);
             }
-            catch (InvalidOperationException)
+            catch (Exception ex) when (ex is InvalidOperationException or COMException)
             {
                 // frame already gone
             }
@@ -391,11 +422,26 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         }
     }
 
+    private bool TopIsPortal => _web is { } web && _policy.AcceptsMessage(web.Source, web.Source);
+
     private void TrackFrame(CoreWebView2Frame frame)
     {
-        _frames.Add(frame);
-        frame.WebMessageReceived += (_, e) => OnPageMessage(e.WebMessageAsJson, e.Source);
+        _frames[frame] = null;
+        frame.NavigationStarting += (_, e) => SetFrameUrl(frame, e.Uri);
+        frame.WebMessageReceived += (_, e) =>
+        {
+            SetFrameUrl(frame, e.Source);
+            OnPageMessage(e.WebMessageAsJson, e.Source);
+        };
         frame.Destroyed += (_, _) => _frames.Remove(frame);
+    }
+
+    private void SetFrameUrl(CoreWebView2Frame frame, string? url)
+    {
+        if (_frames.ContainsKey(frame))
+        {
+            _frames[frame] = url;
+        }
     }
 
     private void OnAcceleratorKey(object? sender, CoreWebView2AcceleratorKeyPressedEventArgs e)
@@ -416,7 +462,8 @@ internal sealed class PortalSession : IBoxHost, IDisposable
             return;
         }
 
-        if (KeyboardMap.TryMap(vk, ctrl, alt, shift, out var button))
+        // On a page that is not the portal the keys stay ordinary keys.
+        if (TopIsPortal && KeyboardMap.TryMap(vk, ctrl, alt, shift, out var button))
         {
             e.Handled = true;
             PressButton(button);
