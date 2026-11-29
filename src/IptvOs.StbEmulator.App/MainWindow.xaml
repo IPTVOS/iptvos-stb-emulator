@@ -9,7 +9,7 @@
   <!--
     The toolbar is plain WPF and shows only in developer mode (Ctrl+Shift+D or
     the "dev" switch); normally the window is just the box screen and the keyboard is the
-    remote. The window commands are also in the title bar menu. The box screen
+    remote. The window commands, updates and About are also in the title bar menu. The box screen
     is a native surface (PortalSurface): video window at the bottom, portal
     page above it through DirectComposition. WPF draws nothing over the
     surface (airspace), so dialogs and the remote are separate windows.
@@ -27,6 +27,17 @@
           <Hyperlink Foreground="#FF8AB4F8" Click="OnMadeWith">Made with IPTV OS</Hyperlink>
         </TextBlock>
         <TextBlock x:Name="StatusText" Foreground="#FFB0B0B0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,0" />
+      </DockPanel>
+    </Border>
+    <!-- Update messages ("Update ready – Restart now / Later"). A strip above the box screen, not over
+         it: WPF cannot draw on the native surface. Shown also outside developer mode. -->
+    <Border x:Name="UpdateBanner" DockPanel.Dock="Top" Background="#FF2B3A55" Padding="10,4" Visibility="Collapsed">
+      <DockPanel LastChildFill="True">
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <Button x:Name="RestartNowButton" Content="Restart now" Padding="10,2" Margin="6,0,0,0" Click="OnRestartNow" />
+          <Button x:Name="LaterButton" Content="Later" Padding="10,2" Margin="6,0,0,0" Click="OnLater" />
+        </StackPanel>
+        <TextBlock x:Name="UpdateText" Foreground="White" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </Border>
     <Grid Background="Black">

@@ -29,6 +29,12 @@ public partial class App : Application
                 automation = AutomationScript.Parse(File.ReadAllText(options.AutomationScript));
             }
 
+            if (options.ProfilePath is null)
+            {
+                // v0.1.0 kept the profiles under %LocalAppData%; they now live under %AppData%.
+                ProfileStore.MoveFromOldLocation(AppPaths.OldProfilesFile, AppPaths.ProfilesFile);
+            }
+
             file = options.ProfilePath is not null ? ProfileStore.Load(options.ProfilePath) : ProfileStore.Load(AppPaths.ProfilesFile);
             profile = file.Active;
             if (profile is null && (options.PortalUrl is not null || options.FixtureFolder is not null))
@@ -75,7 +81,8 @@ public partial class App : Application
             }
         };
 
-        var window = new MainWindow(file, profile, options, _log, persist, automation);
+        var settings = persist ? AppSettings.Load(AppPaths.SettingsFile) : new AppSettings();
+        var window = new MainWindow(file, profile, options, _log, persist, automation, settings);
         MainWindow = window;
         window.Show();
     }
