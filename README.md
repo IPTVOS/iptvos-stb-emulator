@@ -16,9 +16,8 @@ Made by [IPTV OS](https://iptv-os.com).
 
 ## Status
 
-Test build (v0.1, unsigned). See
-[docs/release-notes/v0.1.0.md](docs/release-notes/v0.1.0.md) for what works,
-how to start it past SmartScreen and the known limits.
+Test builds, unsigned. See [docs/release-notes](docs/release-notes) for what
+works, how to start it past SmartScreen and the known limits.
 
 | Area | State |
 |---|---|
@@ -27,12 +26,43 @@ how to start it past SmartScreen and the known limits.
 | Profiles: portal URL, MAC, serial, model, resolution | v0.1 |
 | Video (libmpv) under the page, `SetViewport` / `SetPIG` | v0.1 |
 | Remote: keyboard map and on-screen remote, F12 DevTools | v0.1 |
+| Installer (Setup.exe), updates from GitHub Releases | v0.2 |
 | Track selection, timeshift, more model profiles | planned (Phase 2) |
 | Signed builds, Microsoft Store | planned (later) |
 
+## Install
+
+Download from [Releases](https://github.com/k1meister/iptvos-stb-emulator/releases):
+
+- **`IptvOsStbEmulator-win-Setup.exe`** (recommended). Installs for your
+  Windows user only, into `%LOCALAPPDATA%\IptvOsStbEmulator`, with no
+  administrator prompt; adds a desktop and a Start menu shortcut and an
+  entry in Settings → Apps to uninstall it. The installed copy updates itself
+  (see below).
+- `IptvOsStbEmulator-win-Portable.zip`: extract anywhere and start
+  `IptvOsStbEmulator.exe`. Does not update itself.
+- `SHA256SUMS.txt`: checksums of the files above.
+
+The builds are not code-signed yet, so SmartScreen may warn: **More info** →
+**Run anyway**.
+
+**Updates.** An installed copy checks GitHub Releases when it starts and
+from Help → **Check for updates**, downloads in the background and shows
+"Update ready – Restart now / Later" ("Later" installs it at the next start).
+Only stable releases are offered unless you tick Help → **Include
+pre-releases**. No token or account is used, and nothing about you or your
+portal is sent. There is no update check in `--automation` runs, in the
+portable copy or in builds that were not installed with Setup.exe.
+
+**Where your data is.** Profiles: `%APPDATA%\IPTV OS\STB Emulator`
+(`profiles.json`, `settings.json`). Browser data and logs:
+`%LOCALAPPDATA%\IPTV OS\STB Emulator`. Updates and uninstalling leave both
+alone; delete them by hand to remove everything.
+
 ## Using it
 
-1. Extract the zip and start `IptvOsStbEmulator.exe`.
+1. Start **IPTV OS STB Emulator** from the Start menu (or
+   `IptvOsStbEmulator.exe` from the portable folder).
 2. In **Settings**, enter the portal URL your provider gave you. A random MAC
    address (`00:1A:79:…`) is filled in; change it to the one your provider
    registered. Choose the model.
@@ -88,8 +118,23 @@ Tests of the box API script run with Node (no packages needed):
 node --test tests/shim/stb-shim.test.mjs
 ```
 
-Official builds come only from the GitHub Actions workflow in
-`.github/workflows/ci.yml`; every run uploads an unsigned zip as an artefact.
+The installer is made with [Velopack](https://github.com/velopack/velopack)
+(`vpk`, pinned in `.config/dotnet-tools.json`) from that folder:
+
+```powershell
+./build/pack-velopack.ps1 -Version 0.2.0-dev -PackDir out/app -OutputDir artifacts/velopack -ReleaseNotes docs/release-notes/v0.2.0.md
+```
+
+Official builds come only from GitHub Actions. `.github/workflows/ci.yml`
+uploads an unsigned zip and `IptvOsStbEmulator-win-Setup.exe` as artefacts on
+every run and tests a silent install, start and uninstall of the Setup.exe
+(`build/smoke-install.ps1`). `.github/workflows/release.yml` runs when a
+maintainer pushes a tag `vX.Y.Z` (draft release) or `vX.Y.Z-beta.N`
+(pre-release): the tag must match `<VersionPrefix>` in `Directory.Build.props`
+and `docs/release-notes/vX.Y.Z.md` must exist (start from
+`docs/release-notes/TEMPLATE.md`). It uploads Setup.exe, the portable zip, the
+update packages (`*-full.nupkg`, `*-delta.nupkg`), `releases.win.json` and
+`SHA256SUMS.txt` to the GitHub Release.
 
 ## Repository layout
 
@@ -101,7 +146,7 @@ src/IptvOs.StbEmulator.App    WPF desktop app (Windows only): WebView2, libmpv
 tests/IptvOs.StbEmulator.Core.Tests   unit tests (any OS)
 tests/shim                    Node tests of the box API script (any OS)
 tests/fixtures, tests/e2e     local test portal and end-to-end scripts (CI, Windows)
-build/                        pinned libmpv build and its download script
+build/                        pinned libmpv build, Velopack packing, install test
 docs/adr/                     architecture decision records
 ```
 
