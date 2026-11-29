@@ -7,6 +7,7 @@ using IptvOs.StbEmulator.App.Portal;
 using IptvOs.StbEmulator.Core;
 using IptvOs.StbEmulator.Core.Automation;
 using IptvOs.StbEmulator.Core.Input;
+using IptvOs.StbEmulator.Core.Updates;
 
 namespace IptvOs.StbEmulator.App;
 
@@ -16,6 +17,8 @@ public partial class MainWindow : Window
     private readonly AppLog _log;
     private readonly bool _persist;
     private readonly AutomationScript? _automation;
+    private readonly Updater _updater;
+    private AppSettings _settings;
     private ProfileFile _file;
     private DeviceProfile? _profile;
     private PortalSurface? _surface;
@@ -23,7 +26,7 @@ public partial class MainWindow : Window
     private RemoteWindow? _remote;
     private int _sessionGeneration;
 
-    internal MainWindow(ProfileFile file, DeviceProfile? profile, CommandLineOptions options, AppLog log, bool persist, AutomationScript? automation)
+    internal MainWindow(ProfileFile file, DeviceProfile? profile, CommandLineOptions options, AppLog log, bool persist, AutomationScript? automation, AppSettings settings)
     {
         InitializeComponent();
         _file = file;
@@ -32,7 +35,11 @@ public partial class MainWindow : Window
         _log = log;
         _persist = persist;
         _automation = automation;
-        Title = ProductInfo.Name;
+        _settings = settings;
+        _updater = new Updater(log, automation is not null);
+        CheckOnStartItem.IsChecked = settings.CheckForUpdatesOnStart;
+        PreReleasesItem.IsChecked = settings.IncludePreReleases;
+        Title = WindowTitle(null);
         TitleText.Text = ProductInfo.Name;
         TaglineText.Text = ProductInfo.Tagline;
         DisclaimerText.Text = ProductInfo.Disclaimer;
@@ -60,8 +67,18 @@ public partial class MainWindow : Window
 
     internal void PressButton(RemoteButton button) => _session?.PressButton(button);
 
+    private static string WindowTitle(DeviceProfile? profile) =>
+        profile is null
+            ? $"{ProductInfo.Name} {AppInfo.Version}"
+            : $"{ProductInfo.Name} {AppInfo.Version} – {profile.Name} ({profile.DeviceModel.Id})";
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (_settings.CheckForUpdatesOnStart && _updater.Mode == UpdateMode.Enabled)
+        {
+            _ = CheckForUpdatesAsync(userAsked: false); // in the background; the portal starts meanwhile
+        }
+
         if (_profile is not null && _profile.Validate().Count == 0)
         {
             await StartSessionAsync(_profile);
@@ -84,7 +101,7 @@ public partial class MainWindow : Window
         var generation = ++_sessionGeneration;
         _profile = profile;
         _log.Redactor.AddSecrets(profile.SecretValues());
-        Title = $"{ProductInfo.Name} – {profile.Name} ({profile.DeviceModel.Id})";
+        Title = WindowTitle(profile);
         Placeholder.Visibility = Visibility.Collapsed;
         StatusText.Text = string.Empty;
 
@@ -213,6 +230,99 @@ public partial class MainWindow : Window
         {
             // no browser registered
         }
+    }
+
+    private void OnHelp(object sender, RoutedEventArgs e)
+    {
+        var menu = HelpButton.ContextMenu;
+        menu.PlacementTarget = HelpButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void OnCheckForUpdates(object sender, RoutedEventArgs e) => _ = CheckForUpdatesAsync(userAsked: true);
+
+    private async Task CheckForUpdatesAsync(bool userAsked)
+    {
+        if (userAsked)
+        {
+            ShowUpdateBanner("Checking for updates…", canRestart: false);
+        }
+
+        var result = await _updater.CheckAndDownloadAsync(_settings);
+        if (result.State == UpdateState.Ready)
+        {
+            ShowUpdateBanner(result.Message, canRestart: true);
+        }
+        else if (userAsked)
+        {
+            ShowUpdateBanner(result.Message, canRestart: false);
+        }
+    }
+
+    private void ShowUpdateBanner(string text, bool canRestart)
+    {
+        UpdateText.Text = text;
+        UpdateText.ToolTip = text;
+        RestartNowButton.Visibility = canRestart ? Visibility.Visible : Visibility.Collapsed;
+        LaterButton.Content = canRestart ? "Later" : "Close";
+        UpdateBanner.Visibility = Visibility.Visible;
+    }
+
+    private void OnRestartNow(object sender, RoutedEventArgs e)
+    {
+        if (_updater.StartApplyOnExit())
+        {
+            Close(); // Velopack's updater waits for the process to exit, then installs and restarts
+        }
+        else
+        {
+            ShowUpdateBanner("The update could not be started. It is installed the next time you start the app.", canRestart: false);
+        }
+    }
+
+    private void OnLater(object sender, RoutedEventArgs e)
+    {
+        UpdateBanner.Visibility = Visibility.Collapsed;
+        _surface?.FocusPage();
+    }
+
+    private void OnCheckOnStartChanged(object sender, RoutedEventArgs e) =>
+        SaveSettings(_settings with { CheckForUpdatesOnStart = CheckOnStartItem.IsChecked });
+
+    private void OnPreReleasesChanged(object sender, RoutedEventArgs e) =>
+        SaveSettings(_settings with { IncludePreReleases = PreReleasesItem.IsChecked });
+
+    private void SaveSettings(AppSettings settings)
+    {
+        _settings = settings;
+        if (!_persist)
+        {
+            return;
+        }
+
+        try
+        {
+            AppSettings.Save(AppPaths.SettingsFile, settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "The settings could not be saved: " + ex.Message, ProductInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OnAbout(object sender, RoutedEventArgs e)
+    {
+        var text = string.Join(Environment.NewLine, [
+            $"{ProductInfo.Name} {AppInfo.Version}",
+            ProductInfo.Tagline,
+            string.Empty,
+            "Source code (MIT): " + ProductInfo.SourceCode.AbsoluteUri,
+            "Updates: " + UpdatePolicy.Explain(_updater.Mode),
+            string.Empty,
+            ProductInfo.Disclaimer,
+        ]);
+        MessageBox.Show(this, text, "About " + ProductInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)

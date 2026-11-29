@@ -20,11 +20,32 @@
           <Button Content="Remote" Padding="10,2" Margin="0,0,6,0" Click="OnRemote" ToolTip="On-screen remote control" />
           <Button Content="Reload" Padding="10,2" Margin="0,0,6,0" Click="OnReload" ToolTip="Reload the portal" />
           <Button Content="DevTools" Padding="10,2" Margin="0,0,6,0" Click="OnDevTools" ToolTip="Developer tools (F12)" />
+          <Button x:Name="HelpButton" Content="Help" Padding="10,2" Margin="0,0,6,0" Click="OnHelp" ToolTip="Updates, version">
+            <Button.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Check for updates" Click="OnCheckForUpdates" />
+                <MenuItem x:Name="CheckOnStartItem" Header="Check for updates on start" IsCheckable="True" Click="OnCheckOnStartChanged" />
+                <MenuItem x:Name="PreReleasesItem" Header="Include pre-releases" IsCheckable="True" Click="OnPreReleasesChanged" />
+                <Separator />
+                <MenuItem Header="About" Click="OnAbout" />
+              </ContextMenu>
+            </Button.ContextMenu>
+          </Button>
         </StackPanel>
         <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
           <Hyperlink Foreground="#FF8AB4F8" Click="OnMadeWith">Made with IPTV OS</Hyperlink>
         </TextBlock>
         <TextBlock x:Name="StatusText" Foreground="#FFB0B0B0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,0" />
+      </DockPanel>
+    </Border>
+    <!-- Update messages. A strip above the box screen, not over it: WPF cannot draw on the native surface. -->
+    <Border x:Name="UpdateBanner" DockPanel.Dock="Top" Background="#FF2B3A55" Padding="10,4" Visibility="Collapsed">
+      <DockPanel LastChildFill="True">
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <Button x:Name="RestartNowButton" Content="Restart now" Padding="10,2" Margin="6,0,0,0" Click="OnRestartNow" />
+          <Button x:Name="LaterButton" Content="Later" Padding="10,2" Margin="6,0,0,0" Click="OnLater" />
+        </StackPanel>
+        <TextBlock x:Name="UpdateText" Foreground="White" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </Border>
     <Grid Background="Black">
