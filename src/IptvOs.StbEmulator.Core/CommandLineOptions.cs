@@ -123,5 +123,8 @@ public sealed record CommandLineOptions
 
     public const string FixtureHost = "fixture.iptvos.test";
 
+    /// <summary>A second host for the fixture folder: a frame from another origin, which must get no box API.</summary>
+    public const string FixtureForeignHost = "foreign.iptvos.test";
+
     public static readonly string FixtureUrl = "https://" + FixtureHost + "/index.html";
 }

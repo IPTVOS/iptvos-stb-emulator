@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Loaded by index.html from another origin (https://foreign.iptvos.test), like
+  an ad or widget frame in a portal. It reports to the portal page what it
+  can see of the box: it must get no box objects, no identity and no host
+  messages.
+-->
+<script>
+  // First script of the frame document.
+  var report = {
+    foreign: true,
+    gSTB: typeof window.gSTB,
+    stbStorage: typeof window.stbStorage,
+    stbEvent: typeof window.stbEvent,
+    mac: window.gSTB && window.gSTB.GetDeviceMacAddress ? String(window.gSTB.GetDeviceMacAddress()) : null,
+    hostMessages: 0
+  };
+  function send() { window.parent.postMessage(report, 'https://fixture.iptvos.test'); }
+  if (window.chrome && window.chrome.webview && window.chrome.webview.addEventListener) {
+    window.chrome.webview.addEventListener('message', function () { report.hostMessages++; send(); });
+  }
+  send();
+</script>
+</head>
+<body style="margin:0;background:transparent;color:#fff;font:12px sans-serif">foreign frame</body>
+</html>
