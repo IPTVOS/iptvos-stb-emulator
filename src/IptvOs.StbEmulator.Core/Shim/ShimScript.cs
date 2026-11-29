@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using IptvOs.StbEmulator.Core.Security;
 
 namespace IptvOs.StbEmulator.Core.Shim;
 
@@ -8,14 +9,22 @@ namespace IptvOs.StbEmulator.Core.Shim;
 /// (<c>AddScriptToExecuteOnDocumentCreated</c>): <c>stb-shim.js</c> with the
 /// active profile embedded.
 /// </summary>
+/// <remarks>
+/// WebView2 runs the script in the top document and in every frame, whatever
+/// their origin. The script defines the box objects (and so hands out the MAC,
+/// serial and device ID) only in documents whose origin is in
+/// <see cref="ShimConfig.Origins"/> and, in a frame, whose top document has the
+/// same origin – the rule <see cref="SourcePolicy.AcceptsMessage"/> applies to
+/// messages. The host builds the script again whenever the policy trusts a new origin.
+/// </remarks>
 public static class ShimScript
 {
     internal const string ConfigPlaceholder = "/*__IPTVOS_CONFIG__*/null";
 
     private static readonly Lazy<string> Template = new(LoadTemplate);
 
-    public static string Build(DeviceProfile profile, string appVersion, int volume = 100) =>
-        Build(ShimConfig.From(profile, appVersion, volume));
+    public static string Build(DeviceProfile profile, string appVersion, SourcePolicy policy, int volume = 100) =>
+        Build(ShimConfig.From(profile, appVersion, volume) with { Origins = [.. policy.TrustedOrigins.Order(StringComparer.Ordinal)] });
 
     public static string Build(ShimConfig config)
     {
@@ -66,6 +75,9 @@ public sealed record ShimConfig
     public required int Width { get; init; }
     public required int Height { get; init; }
     public int Volume { get; init; } = 100;
+
+    /// <summary>Origins (as in <c>location.origin</c>) whose documents get the box objects. Empty: no document does.</summary>
+    public IReadOnlyList<string> Origins { get; init; } = [];
 
     public static ShimConfig From(DeviceProfile profile, string appVersion, int volume = 100)
     {

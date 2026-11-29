@@ -7,7 +7,8 @@
  * The host installs this script with
  * CoreWebView2.AddScriptToExecuteOnDocumentCreated, so it runs before any
  * script of the document, in the top document and in every frame. The host
- * replaces the CONFIG placeholder at the end with the active profile (JSON).
+ * replaces the CONFIG placeholder at the end with the active profile (JSON),
+ * including the origins that may use the box (CONFIG.origins).
  *
  * Getters answer synchronously from a state object; commands go to the host
  * with chrome.webview.postMessage; the host sends state, player events and
@@ -17,6 +18,20 @@
   'use strict';
 
   if (!CONFIG || (window.gSTB && window.gSTB.__iptvos)) return;
+
+  // Only the portal gets a box. A document on another origin (an ad or widget
+  // frame, a page a link opened) and a frame whose top document is on another
+  // origin get nothing, so they cannot read the MAC, serial or device ID.
+  // This is decided before anything else in CONFIG is read.
+  function trustedDocument() {
+    var own;
+    try { own = String(window.location.origin || '').toLowerCase(); } catch (e) { return false; }
+    var origins = CONFIG.origins;
+    if (!own || own === 'null' || !origins || typeof origins.indexOf !== 'function' || origins.indexOf(own) < 0) return false;
+    if (window.top === window) return true;
+    try { return String(window.top.location.origin || '').toLowerCase() === own; } catch (e) { return false; }
+  }
+  if (!trustedDocument()) return;
 
   var document = window.document;
   var webview = window.chrome && window.chrome.webview;

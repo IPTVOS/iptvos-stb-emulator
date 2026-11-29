@@ -7,7 +7,8 @@
   Local test portal for the CI end-to-end run (tests/e2e/fixture.json).
   It checks what a portal relies on from a box: the box API exists before the
   first page script (here and in a frame), device getters, remote keys,
-  stbEvent codes and the video layer under a transparent page.
+  stbEvent codes and the video layer under a transparent page; and that a
+  frame from another origin gets no box API.
 -->
 <script>
   // Must be the very first script: the box API has to exist already.
@@ -19,6 +20,11 @@
     model: window.gSTB ? window.gSTB.GetDeviceModel() : null
   };
   window.__frameEarly = null;
+  // Report of the frame from another origin (foreign.html): it must get no box API and no host messages.
+  window.__foreign = null;
+  window.addEventListener('message', function (e) {
+    if (e.origin === 'https://foreign.iptvos.test' && e.data && e.data.foreign) window.__foreign = e.data;
+  });
   window.__keys = [];
   window.__events = [];
   window.stbEvent = { event: 0, onEvent: function (code) { window.__events.push(+code); } };
@@ -35,12 +41,14 @@
   #hole-label { position: absolute; left: 20px; top: 20px; font-size: 28px; }
   #info { position: absolute; left: 20px; bottom: 20px; font-size: 18px; }
   iframe { position: absolute; right: 20px; top: 20px; width: 300px; height: 80px; border: 0; }
+  #foreign { top: 100px; height: 20px; }
 </style>
 </head>
 <body>
   <div id="top"><div id="hole-label">IPTV OS STB Emulator – fixture</div></div>
   <div id="bottom"><div id="info"></div></div>
   <iframe src="frame.html"></iframe>
+  <iframe id="foreign" src="https://foreign.iptvos.test/foreign.html"></iframe>
   <script>
     document.getElementById('info').textContent =
       'gSTB before first script: ' + window.__early.gSTB + ' · model ' + window.__early.model + ' · ' + window.innerWidth + 'x' + window.innerHeight;

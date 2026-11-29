@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using IptvOs.StbEmulator.App.Native;
 using IptvOs.StbEmulator.App.Player;
 using IptvOs.StbEmulator.Core;
@@ -21,10 +22,21 @@ internal sealed class PortalSession : IBoxHost, IDisposable
     private readonly CommandLineOptions _options;
     private readonly PortalSurface _surface;
     private readonly AppLog _log;
-    private readonly List<CoreWebView2Frame> _frames = [];
+    // Frames and the URL of their document (last NavigationStarting or
+    // message); a CoreWebView2Frame has no URL of its own.
+    private readonly Dictionary<CoreWebView2Frame, string?> _frames = [];
     private readonly SourcePolicy _policy;
+    private readonly List<(int Version, string Id)> _shimScripts = [];
     private bool _disposed;
-    private bool _ownNavigation;
+    private int _shimVersion;
+    private Task _shimInstall = Task.CompletedTask;
+
+    // The navigation the box asked for (portal URL, LoadURL): its origin until
+    // its NavigationStarting, then its id. A redirect of that navigation is
+    // where the portal lives; a navigation the page starts is not.
+    private string? _ownNavigationOrigin;
+    private ulong? _ownNavigationId;
+    private ulong? _replacedNavigationId;
     private MpvEngine? _engine;
     private BoxController? _box;
     private CoreWebView2? _web;
@@ -88,27 +100,33 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         if (_options.FixtureFolder is not null)
         {
             web.SetVirtualHostNameToFolderMapping(CommandLineOptions.FixtureHost, Path.GetFullPath(_options.FixtureFolder), CoreWebView2HostResourceAccessKind.Allow);
+            web.SetVirtualHostNameToFolderMapping(CommandLineOptions.FixtureForeignHost, Path.GetFullPath(_options.FixtureFolder), CoreWebView2HostResourceAccessKind.Allow);
         }
 
-        await web.AddScriptToExecuteOnDocumentCreatedAsync(ShimScript.Build(_profile, AppInfo.Version));
+        _shimInstall = InstallShimAsync(web);
+        await _shimInstall;
         ThrowIfDisposed();
         SetCookies(web);
 
         web.WebMessageReceived += (_, e) => OnPageMessage(e.WebMessageAsJson, e.Source);
         web.FrameCreated += (_, e) => TrackFrame(e.Frame);
-        web.NavigationStarting += (_, e) => Status("Loading " + e.Uri);
+        web.NavigationStarting += OnNavigationStarting;
         web.NavigationCompleted += (_, e) =>
         {
-            _log.Write("web", e.IsSuccess ? "navigation completed" : "navigation failed: " + e.WebErrorStatus);
-            Status(e.IsSuccess ? string.Empty : "Portal did not load: " + e.WebErrorStatus);
-            if (e.IsSuccess && _ownNavigation)
+            if (e.NavigationId == _replacedNavigationId)
             {
-                // The portal URL (or a LoadURL target) may redirect to another
-                // host; the page it ends on is the portal.
-                _policy.Trust(web.Source);
+                // A redirect cancelled in OnNavigationStarting; it is opened again.
+                _replacedNavigationId = null;
+                return;
             }
 
-            _ownNavigation = false;
+            if (e.NavigationId == _ownNavigationId)
+            {
+                _ownNavigationId = null;
+            }
+
+            _log.Write("web", e.IsSuccess ? "navigation completed" : "navigation failed: " + e.WebErrorStatus);
+            Status(e.IsSuccess ? string.Empty : "Portal did not load: " + e.WebErrorStatus);
             if (!e.IsSuccess)
             {
                 // A box reports no video until the next Play.
@@ -162,8 +180,7 @@ internal sealed class PortalSession : IBoxHost, IDisposable
 
         _log.Write("app", $"profile '{_profile.Name}': model {_profile.DeviceModel.Id}, {_profile.ScreenResolution}, MAC {_profile.Mac}");
         _log.Write("app", "opening " + _profile.PortalUrl);
-        _ownNavigation = true;
-        web.Navigate(_profile.PortalUrl);
+        await NavigateOwnAsync(_profile.PortalUrl);
         _surface.FocusPage();
     }
 
@@ -174,6 +191,20 @@ internal sealed class PortalSession : IBoxHost, IDisposable
             return;
         }
 
+        if (!TopIsPortal)
+        {
+            // A page that is not the portal has no box API and gets no host
+            // messages; Back still leaves it, as a box browser would.
+            _log.Write("key", button + " (not sent: the page is not the portal)");
+            if (button == RemoteButton.Back && _web.CanGoBack)
+            {
+                _web.GoBack();
+            }
+
+            return;
+        }
+
+        // Keys go to the top document only; its shim dispatches them.
         _log.Write("key", button.ToString());
         _web.PostWebMessageAsJson(HostMessage.Key(RemoteKeys.For(button)));
         _surface.FocusPage();
@@ -189,6 +220,11 @@ internal sealed class PortalSession : IBoxHost, IDisposable
 
     public void SetVideoRect(VideoRect rect) => _surface.SetVideoRect(rect);
 
+    /// <summary>
+    /// Sends state, player events and keys to the portal: the top document
+    /// and frames, each only if it may also talk to the box (same rule as for
+    /// its messages). Third-party frames and other pages get nothing.
+    /// </summary>
     public void SendToPage(string json)
     {
         if (_web is null)
@@ -196,14 +232,24 @@ internal sealed class PortalSession : IBoxHost, IDisposable
             return;
         }
 
-        _web.PostWebMessageAsJson(json);
-        foreach (var f in _frames)
+        var top = _web.Source;
+        if (_policy.AcceptsMessage(top, top))
         {
+            _web.PostWebMessageAsJson(json);
+        }
+
+        foreach (var (frame, url) in _frames.ToList())
+        {
+            if (!_policy.AcceptsMessage(url, top))
+            {
+                continue;
+            }
+
             try
             {
-                f.PostWebMessageAsJson(json);
+                frame.PostWebMessageAsJson(json);
             }
-            catch (InvalidOperationException)
+            catch (Exception ex) when (ex is InvalidOperationException or COMException)
             {
                 // frame already gone
             }
@@ -225,10 +271,8 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         }
 
         // The portal sent the box to this page: like on a box, that page may use the box API.
-        _policy.Trust(target);
         _log.Write("web", "LoadURL " + target);
-        _ownNavigation = true;
-        _web.Navigate(target);
+        _ = NavigateOwnAsync(target);
     }
 
     public void Log(string category, string text) => _log.Write(category, text);
@@ -247,6 +291,89 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         {
             throw new OperationCanceledException("The portal session was closed while it was starting.");
         }
+    }
+
+    /// <summary>
+    /// Opens a page the box itself was sent to. Its origin is trusted and the
+    /// shim is built again with it before the navigation starts, so the page
+    /// has the box API from its first script.
+    /// </summary>
+    private async Task NavigateOwnAsync(string url)
+    {
+        var web = _web;
+        if (web is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_policy.Trust(url))
+            {
+                _shimInstall = InstallShimAsync(web);
+            }
+
+            await _shimInstall;
+            if (_disposed || _web != web)
+            {
+                return;
+            }
+
+            _ownNavigationOrigin = SourcePolicy.OriginOf(url);
+            _ownNavigationId = null;
+            web.Navigate(url);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or COMException or ArgumentException)
+        {
+            _log.Write("web", "could not open " + url + ": " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// (Re)installs the document-created shim with the origins the policy
+    /// trusts now. Only documents on those origins get the box objects.
+    /// </summary>
+    private async Task InstallShimAsync(CoreWebView2 web)
+    {
+        var version = ++_shimVersion;
+        var id = await web.AddScriptToExecuteOnDocumentCreatedAsync(ShimScript.Build(_profile, AppInfo.Version, _policy));
+        _shimScripts.Add((version, id));
+
+        // Keep only the script built from the newest policy; installs may finish in any order.
+        var newest = _shimScripts.MaxBy(x => x.Version);
+        foreach (var old in _shimScripts.Where(x => x != newest).ToList())
+        {
+            web.RemoveScriptToExecuteOnDocumentCreated(old.Id);
+            _shimScripts.Remove(old);
+        }
+    }
+
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!e.IsRedirected && _ownNavigationOrigin is not null
+            && string.Equals(SourcePolicy.OriginOf(e.Uri), _ownNavigationOrigin, StringComparison.Ordinal))
+        {
+            // Matched by origin, not by flag: a navigation the page starts
+            // meanwhile cannot take the place of the box's own one. (One the
+            // page starts to the same, already trusted origin changes nothing.)
+            _ownNavigationId = e.NavigationId;
+            _ownNavigationOrigin = null;
+        }
+        else if (e.IsRedirected && e.NavigationId == _ownNavigationId && SourcePolicy.IsNavigable(e.Uri) && !_policy.IsTrusted(e.Uri))
+        {
+            // The portal URL (or a LoadURL target) redirects to another host:
+            // the page it ends on is the portal. Stop here, trust that origin
+            // and install the shim for it, then open the page again, so it
+            // has the box API from its first script.
+            e.Cancel = true;
+            _replacedNavigationId = e.NavigationId;
+            _ownNavigationId = null;
+            _log.Write("web", "redirected to " + e.Uri + "; it is the portal");
+            _ = NavigateOwnAsync(e.Uri);
+            return;
+        }
+
+        Status("Loading " + e.Uri);
     }
 
     private static readonly PageMessage StopCall = new(PageMessageKind.Call, "Stop", [], string.Empty);
@@ -296,11 +423,26 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         }
     }
 
+    private bool TopIsPortal => _web is { } web && _policy.AcceptsMessage(web.Source, web.Source);
+
     private void TrackFrame(CoreWebView2Frame frame)
     {
-        _frames.Add(frame);
-        frame.WebMessageReceived += (_, e) => OnPageMessage(e.WebMessageAsJson, e.Source);
+        _frames[frame] = null;
+        frame.NavigationStarting += (_, e) => SetFrameUrl(frame, e.Uri);
+        frame.WebMessageReceived += (_, e) =>
+        {
+            SetFrameUrl(frame, e.Source);
+            OnPageMessage(e.WebMessageAsJson, e.Source);
+        };
         frame.Destroyed += (_, _) => _frames.Remove(frame);
+    }
+
+    private void SetFrameUrl(CoreWebView2Frame frame, string? url)
+    {
+        if (_frames.ContainsKey(frame))
+        {
+            _frames[frame] = url;
+        }
     }
 
     private void OnAcceleratorKey(object? sender, CoreWebView2AcceleratorKeyPressedEventArgs e)
@@ -321,7 +463,8 @@ internal sealed class PortalSession : IBoxHost, IDisposable
             return;
         }
 
-        if (KeyboardMap.TryMap(vk, ctrl, alt, shift, out var button))
+        // On a page that is not the portal the keys stay ordinary keys.
+        if (TopIsPortal && KeyboardMap.TryMap(vk, ctrl, alt, shift, out var button))
         {
             e.Handled = true;
             PressButton(button);
