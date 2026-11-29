@@ -99,6 +99,23 @@ jobs:
           Copy-Item '${{ steps.version.outputs.notes }}' out/app/RELEASE-NOTES.md
           Copy-Item licenses out/app/licenses -Recurse
 
+      - name: Check file metadata (product name and version)
+        shell: pwsh
+        run: |
+          # Same check as in ci.yml: our own files carry the product name and
+          # exactly the tag's version (no CI suffix), as SignPath requires.
+          $version = '${{ steps.version.outputs.version }}'
+          $prefix = $version.Split('-')[0]
+          $bad = @()
+          foreach ($name in 'IptvOsStbEmulator.exe', 'IptvOsStbEmulator.dll', 'IptvOs.StbEmulator.Core.dll') {
+            $info = (Get-Item (Join-Path out/app $name)).VersionInfo
+            "$name`t$($info.ProductName)`t$($info.ProductVersion)`t$($info.FileVersion)`t$($info.CompanyName)"
+            if ($info.ProductName -ne 'IPTV OS STB Emulator') { $bad += "$name ProductName '$($info.ProductName)'" }
+            if ($info.ProductVersion.Split('+')[0] -ne $version) { $bad += "$name ProductVersion '$($info.ProductVersion)', expected $version" }
+            if ($info.FileVersion -ne "$prefix.0") { $bad += "$name FileVersion '$($info.FileVersion)', expected $prefix.0" }
+          }
+          if ($bad) { throw ("file metadata is wrong:`n" + ($bad -join "`n")) }
+
       # ---------------------------------------------------------------------
       # Code signing (SignPath) – DISABLED until the owner has set it up.
       # To enable: create the SignPath project, add the repository secret
