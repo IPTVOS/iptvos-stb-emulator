@@ -74,4 +74,42 @@ public sealed class ProfileStoreTests : IDisposable
         Assert.Equal("https://p.example/c/", file.Active!.PortalUrl);
         Assert.Equal("MAG250", file.Active.Model);
     }
+
+    [Fact]
+    public void Moves_the_file_from_the_old_location_once()
+    {
+        var oldPath = Path.Combine(_dir, "local", "profiles.json");
+        var path = Path.Combine(_dir, "roaming", "profiles.json");
+        var profile = new DeviceProfile { Name = "Old", PortalUrl = "https://portal.example/c/", Mac = "00:1A:79:00:00:04" };
+        ProfileStore.Save(oldPath, new ProfileFile().WithActive(profile));
+
+        Assert.True(ProfileStore.MoveFromOldLocation(oldPath, path));
+
+        Assert.False(File.Exists(oldPath));
+        Assert.Equal(profile, ProfileStore.Load(path).Active);
+        Assert.False(ProfileStore.MoveFromOldLocation(oldPath, path));
+    }
+
+    [Fact]
+    public void Never_overwrites_a_file_at_the_new_location()
+    {
+        var oldPath = Path.Combine(_dir, "local", "profiles.json");
+        var path = Path.Combine(_dir, "roaming", "profiles.json");
+        ProfileStore.Save(oldPath, new ProfileFile().WithActive(new DeviceProfile { Name = "Old" }));
+        ProfileStore.Save(path, new ProfileFile().WithActive(new DeviceProfile { Name = "New" }));
+
+        Assert.False(ProfileStore.MoveFromOldLocation(oldPath, path));
+
+        Assert.Equal("New", ProfileStore.Load(path).ActiveProfile);
+        Assert.True(File.Exists(oldPath));
+    }
+
+    [Fact]
+    public void Nothing_to_move_without_an_old_file()
+    {
+        var path = Path.Combine(_dir, "roaming", "profiles.json");
+
+        Assert.False(ProfileStore.MoveFromOldLocation(Path.Combine(_dir, "local", "profiles.json"), path));
+        Assert.False(File.Exists(path));
+    }
 }
