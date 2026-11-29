@@ -1,0 +1,37 @@
+{
+  // Runs against tests/fixtures/portal (no network, no secrets) on every CI build:
+  //   IptvOsStbEmulator --fixture tests/fixtures/portal --automation tests/e2e/fixture.json --output <dir>
+  "name": "fixture",
+  "timeoutSeconds": 240,
+  "steps": [
+    { "label": "fixture page loaded", "waitFor": "window.__early !== undefined && document.readyState === 'complete'", "timeoutSeconds": 60 },
+    { "label": "gSTB, stbEvent and stbStorage exist before the first page script", "assert": "__early.gSTB === 'object' && __early.stbEvent === 'object' && __early.stbStorage === 'object'" },
+    { "label": "gSTB exists before the first script of a frame", "waitFor": "window.__frameEarly === 'object'", "timeoutSeconds": 20 },
+    { "label": "device getters answer from the profile", "assert": "__early.model === 'MAG250' && /^00:1A:79(:[0-9A-F]{2}){3}$/.test(__early.mac) && gSTB.GetDeviceSerialNumber().length === 13 && gSTB.GetUID().length === 64" },
+    { "label": "the user agent names the box", "assert": "navigator.userAgent.indexOf('MAG200 stbapp') >= 0" },
+    { "label": "the mac cookie is set for the portal host", "assert": "/(^|; )mac=00:1A:79/.test(document.cookie) && /(^|; )stb_lang=/.test(document.cookie) && /(^|; )timezone=/.test(document.cookie)" },
+    { "label": "the page is laid out at the box resolution", "assert": "Math.abs(window.innerWidth - 1280) <= 2 && Math.abs(window.innerHeight - 720) <= 2" },
+    { "label": "remote OK", "key": "Ok" },
+    { "label": "OK arrives as keyCode 13", "waitFor": "__keys.some(function (k) { return k.keyCode === 13 && !k.alt && !k.ctrl; })", "timeoutSeconds": 5 },
+    { "label": "remote Info", "key": "Info" },
+    { "label": "Info arrives as keyCode 89 with Alt", "waitFor": "__keys.some(function (k) { return k.keyCode === 89 && k.which === 89 && k.alt; })", "timeoutSeconds": 5 },
+    { "label": "remote Red", "key": "Red" },
+    { "label": "Red arrives as keyCode 112 with Ctrl", "waitFor": "__keys.some(function (k) { return k.keyCode === 112 && k.ctrl; })", "timeoutSeconds": 5 },
+    { "label": "video window inside the hole", "run": "gSTB.InitPlayer(); gSTB.SetViewport(1280, 480, 0, 120); true" },
+    { "label": "play a generated test stream through gSTB.Play", "run": "gSTB.Play('ffmpeg av://lavfi:testsrc2=size=1280x480:rate=25'); true" },
+    { "label": "libmpv plays it", "waitPlayback": 3, "timeoutSeconds": 60 },
+    { "label": "stbEvent got 'tracks info' (2) and 'playback started' (4)", "waitFor": "__events.indexOf(2) >= 0 && __events.indexOf(4) >= 0", "timeoutSeconds": 10 },
+    { "label": "position and video info reach the page", "waitFor": "gSTB.GetPosTime() >= 2 && gSTB.IsPlaying() && /pictureWidth:1280/.test(gSTB.GetVideoInfo())", "timeoutSeconds": 10 },
+    { "label": "screenshot while playing", "screenshot": "fixture-playing" },
+    { "label": "video window moves (preview box)", "run": "gSTB.SetViewport(480, 270, 760, 96); true" },
+    { "sleep": 1 },
+    { "label": "screenshot with the moved video", "screenshot": "fixture-viewport" },
+    { "label": "full screen again", "run": "gSTB.SetPIG(1, -1, 0, 0); __events.length = 0; true" },
+    { "label": "play a 2-second clip", "run": "gSTB.Play('auto av://lavfi:testsrc2=size=640x360:rate=25:duration=2'); true" },
+    { "label": "end of the clip is stbEvent 1", "waitFor": "__events.indexOf(4) >= 0 && __events.indexOf(1) > __events.indexOf(4)", "timeoutSeconds": 30 },
+    { "label": "volume and mute round-trip", "assert": "(gSTB.SetVolume(40), gSTB.GetVolume() === 40) && (gSTB.SetMute(1), gSTB.GetMute() === 1)" },
+    { "label": "a missing stream is stbEvent 5", "run": "__events.length = 0; gSTB.Play('ffmpeg http://127.0.0.1:9/missing.ts'); true" },
+    { "label": "open error reported", "waitFor": "__events.indexOf(5) >= 0", "timeoutSeconds": 40 },
+    { "label": "stop", "run": "gSTB.Stop(); true" }
+  ]
+}
