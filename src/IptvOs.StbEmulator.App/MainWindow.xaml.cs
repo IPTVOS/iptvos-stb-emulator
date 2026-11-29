@@ -35,12 +35,25 @@ public partial class MainWindow : Window
         TitleText.Text = ProductInfo.Name;
         TaglineText.Text = ProductInfo.Tagline;
         DisclaimerText.Text = ProductInfo.Disclaimer;
+        FitToWorkArea();
         Loaded += OnLoaded;
         Closed += (_, _) => StopSession();
         PreviewKeyDown += OnPreviewKeyDown;
     }
 
     internal PortalSession? Session => _session;
+
+    /// <summary>On screens smaller than the default size, shrink the window so all of it is visible.</summary>
+    private void FitToWorkArea()
+    {
+        var area = SystemParameters.WorkArea;
+        var scale = Math.Min(area.Width * 0.95 / Width, area.Height * 0.95 / Height);
+        if (scale < 1)
+        {
+            Width = Math.Max(MinWidth, Width * scale);
+            Height = Math.Max(MinHeight, Height * scale);
+        }
+    }
 
     internal PortalSurface? Surface => _surface;
 
