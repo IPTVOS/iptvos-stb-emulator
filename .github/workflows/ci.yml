@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    # A release tag (v0.2.0) builds that version without a suffix.
+    # A release tag builds that version: v0.2.0 without a suffix, v0.2.0-beta.1 as 0.2.0-beta.1.
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -25,7 +25,7 @@ env:
   # Release builds are made only here, from a clean checkout, so that the
   # output can later be signed (SignPath) without trusting a developer machine.
   # VERSION_SUFFIX is set per job: ci.<run> for branches and pull requests,
-  # empty for a v* tag (see "Version" below).
+  # the tag's pre-release part (or empty) for a v* tag (see "Version" below).
 
 jobs:
   windows:
@@ -49,19 +49,27 @@ jobs:
         run: dotnet --info
 
       - name: Version
+        id: version
         shell: pwsh
         run: |
           $prefix = dotnet msbuild src/IptvOs.StbEmulator.App -getProperty:VersionPrefix
           if ($LASTEXITCODE -ne 0 -or -not $prefix) { throw "could not read VersionPrefix" }
           if ($env:GITHUB_REF -like 'refs/tags/v*') {
-            # A tagged build is the release: no suffix, and the tag must match Directory.Build.props.
-            if ($env:GITHUB_REF_NAME -ne "v$prefix") { throw "tag $env:GITHUB_REF_NAME does not match VersionPrefix $prefix (Directory.Build.props)" }
-            $suffix = ''
+            # A tagged build is the release: the tag's version, and the tag must match Directory.Build.props
+            # (v0.2.0, or a pre-release such as v0.2.0-beta.1).
+            $tag = $env:GITHUB_REF_NAME
+            if ($tag -ne "v$prefix" -and -not $tag.StartsWith("v$prefix-")) { throw "tag $tag does not match VersionPrefix $prefix (Directory.Build.props)" }
+            $suffix = if ($tag.Length -gt $prefix.Length + 1) { $tag.Substring($prefix.Length + 2) } else { '' }
           } else {
             $suffix = "ci.$env:GITHUB_RUN_NUMBER"
           }
+          $version = "$prefix$(if ($suffix) { "-$suffix" })"
+          $notes = "docs/release-notes/v$prefix.md"
+          if (-not (Test-Path $notes)) { throw "$notes is missing (copy docs/release-notes/TEMPLATE.md)" }
           "VERSION_SUFFIX=$suffix" >> $env:GITHUB_ENV
-          "Version: $prefix$(if ($suffix) { "-$suffix" })"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "notes=$notes" >> $env:GITHUB_OUTPUT
+          "Version: $version"
 
       - name: Cache libmpv archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -97,9 +105,7 @@ jobs:
         run: |
           if (-not (Test-Path out/app/libmpv-2.dll)) { throw "libmpv-2.dll is missing from the publish folder" }
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md, PRIVACY.md out/app/
-          $prefix = dotnet msbuild src/IptvOs.StbEmulator.App -getProperty:VersionPrefix
-          if ($LASTEXITCODE -ne 0 -or -not $prefix) { throw "could not read VersionPrefix" }
-          Copy-Item "docs/release-notes/v$prefix.md" out/app/RELEASE-NOTES.md
+          Copy-Item '${{ steps.version.outputs.notes }}' out/app/RELEASE-NOTES.md
           Copy-Item licenses out/app/licenses -Recurse
 
       - name: Check file metadata (product name and version)
@@ -152,8 +158,7 @@ jobs:
         id: package
         shell: pwsh
         run: |
-          $version = dotnet msbuild src/IptvOs.StbEmulator.App -getProperty:Version "-p:VersionSuffix=$env:VERSION_SUFFIX"
-          if ($LASTEXITCODE -ne 0 -or -not $version) { throw "could not read the version" }
+          $version = '${{ steps.version.outputs.version }}'
           $zip = "IptvOsStbEmulator-$version-win-x64-unsigned.zip"
           New-Item -ItemType Directory -Force artifacts | Out-Null
           Compress-Archive -Path out/app/* -DestinationPath "artifacts/$zip"
@@ -169,6 +174,38 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 30
+
+      - name: Package installer (Velopack Setup.exe, unsigned)
+        id: installer
+        shell: pwsh
+        run: |
+          ./build/pack-velopack.ps1 -Version '${{ steps.version.outputs.version }}' -PackDir out/app `
+            -OutputDir artifacts/velopack -ReleaseNotes '${{ steps.version.outputs.notes }}'
+          $setup = 'artifacts/velopack/IptvOsStbEmulator-win-Setup.exe'
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "setup=$setup" >> $env:GITHUB_OUTPUT
+          "### Unsigned installer`n`n``IptvOsStbEmulator-win-Setup.exe`` (${{ steps.version.outputs.version }})`n`nSHA-256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload Setup.exe
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.installer.outputs.setup }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Install -> start -> uninstall (Setup.exe --silent)
+        shell: pwsh
+        run: ./build/smoke-install.ps1 -Setup '${{ steps.installer.outputs.setup }}' -OutputDir smoke
+
+      - name: Upload install test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install-smoke
+          path: smoke
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload test results
         if: always()
