@@ -42,6 +42,11 @@ are in the `licenses` folder of the build.
   the build configuration and the versions of the bundled libraries are in the
   builder's repository and its release for that date. The mpv and FFmpeg
   versions in use are written to the log at start-up (`video engine: …`).
+- The builder keeps nightly releases for about 30 days. Before a release is
+  published, the archive, the builder's build configuration for it and the
+  source archives of mpv and FFmpeg at the versions used are mirrored next to
+  our release, so the source offer stays valid after the builder deletes the
+  nightly.
 
 ## FFmpeg and other libraries inside libmpv
 
