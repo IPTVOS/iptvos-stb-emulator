@@ -1,0 +1,7 @@
+{
+  "comment": "Pinned LGPL build of libmpv for Windows x64. Update url, sha256 and the mpv fields together, and THIRD_PARTY_NOTICES.md in the same pull request.",
+  "url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-29-6a98198312/mpv-dev-lgpl-x86_64-20261129-git-6a98198312.7z",
+  "sha256": "d9aaac155ab3ae3ceebc7b877f4758a9958572166c30ba08f58b8ae362afef0a",
+  "mpvCommit": "6a98198312",
+  "builder": "https://github.com/zhongfly/mpv-winbuild"
+}
