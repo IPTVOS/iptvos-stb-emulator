@@ -98,8 +98,12 @@ internal sealed class AutomationRunner
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "result.json"), log.Redactor.Redact(result.ToJson()));
         log.Write("automation", result.Passed ? "PASSED" : "FAILED: " + result.Failure);
-        window.Close();
+
+        // With ShutdownMode.OnMainWindowClose, closing the window first would
+        // end the app with exit code 0 even when the script failed.
+        Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         Application.Current.Shutdown(result.Passed ? 0 : 1);
+        window.Close();
     }
 
     // Pictures of a real portal can show line details; only fixture runs keep them.

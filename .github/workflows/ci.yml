@@ -9,9 +9,12 @@ on:
 permissions:
   contents: read
 
+# Runs are not cancelled when a newer commit arrives: a cancelled portal
+# test can leave the test line's session open (it is tied to the runner's
+# address for a few minutes) and make the next run's sign-in fail.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -96,6 +99,7 @@ jobs:
             foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
           }
           if ($p.ExitCode -ne 0) { throw "fixture end-to-end test failed (exit code $($p.ExitCode))" }
+          if (-not $result -or -not ($result | ConvertFrom-Json).passed) { throw 'fixture end-to-end test failed (result.json)' }
 
       - name: Upload fixture test output
         if: always()
@@ -199,6 +203,7 @@ jobs:
             foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
           }
           if ($p.ExitCode -ne 0) { throw "portal end-to-end test failed (exit code $($p.ExitCode))" }
+          if (-not $result -or -not ($result | ConvertFrom-Json).passed) { throw 'portal end-to-end test failed (result.json)' }
 
       - name: Upload portal test output (redacted log and result only)
         if: always()
