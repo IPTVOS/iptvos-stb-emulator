@@ -74,9 +74,10 @@ internal sealed class AutomationRunner
             }
 
             detail = _log.Redactor.Redact(detail);
-            results.Add(new StepResult(i + 1, step.Label, passed, Math.Round(sw.Elapsed.TotalSeconds, 2), detail));
-            _log.Write("automation", (passed ? "PASS " : "FAIL ") + step.Label + (detail.Length > 0 ? " – " + detail : string.Empty));
-            if (!passed)
+            var warned = !passed && step.WarnOnly;
+            results.Add(new StepResult(i + 1, step.Label, passed, Math.Round(sw.Elapsed.TotalSeconds, 2), detail) { Warned = warned });
+            _log.Write("automation", (passed ? "PASS " : warned ? "WARN " : "FAIL ") + step.Label + (detail.Length > 0 ? " – " + detail : string.Empty));
+            if (!passed && !warned)
             {
                 failure = $"step {i + 1} ({step.Label}): {detail}";
                 if (!IsSecretPortal)
@@ -151,9 +152,43 @@ internal sealed class AutomationRunner
             case StepKind.Sleep:
                 await Task.Delay(TimeSpan.FromSeconds(step.Seconds));
                 return (true, string.Empty);
+            case StepKind.VideoVisible:
+                return await VideoVisibleAsync(step.Expected, timeout);
             default:
                 return (false, "unknown step");
         }
+    }
+
+    /// <summary>
+    /// Whether the page leaves the playing video visible. With
+    /// <paramref name="expected"/> true it waits up to the timeout for the page
+    /// to clear the video (portals switch styles after Play); with false it
+    /// checks once that something covers it.
+    /// </summary>
+    private async Task<(bool, string)> VideoVisibleAsync(bool expected, TimeSpan timeout)
+    {
+        var box = _session.Box;
+        if (box?.Current is null)
+        {
+            return (false, "nothing is playing");
+        }
+
+        if (box.VideoRect.IsEmpty)
+        {
+            return (false, "the video rectangle is empty");
+        }
+
+        var cover = string.Empty;
+        var clear = await WaitAsync(expected ? timeout : TimeSpan.Zero, async () =>
+        {
+            var json = await _session.WebView!.ExecuteScriptAsync(VideoCoverCheck.Script(box.VideoRect));
+            cover = JsonSerializer.Deserialize<string>(json) ?? "the check returned nothing";
+            return cover.Length == 0;
+        });
+        var where = FormattableString.Invariant($"video at {box.VideoRect.X:0.##},{box.VideoRect.Y:0.##} size {box.VideoRect.Width:0.##}x{box.VideoRect.Height:0.##} of the screen");
+        return expected
+            ? (clear, clear ? where : "covered by " + cover + "; " + where)
+            : (!clear, clear ? "nothing covers the video; " + where : "covered by " + cover);
     }
 
     private static async Task<bool> WaitAsync(TimeSpan timeout, Func<Task<bool>> condition)

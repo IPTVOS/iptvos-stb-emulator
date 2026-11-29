@@ -56,4 +56,38 @@ public class AutomationScriptTests
         Assert.Contains("\"passed\": false", json, StringComparison.Ordinal);
         Assert.Contains("\"failure\": \"boom\"", json, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Parses_video_visible_and_warn_only()
+    {
+        var s = AutomationScript.Parse("""
+            { "steps": [
+              { "videoVisible": true, "warnOnly": true },
+              { "videoVisible": false },
+              { "assert": "true", "warnOnly": false }
+            ] }
+            """);
+
+        Assert.Equal(StepKind.VideoVisible, s.Steps[0].Kind);
+        Assert.True(s.Steps[0].Expected);
+        Assert.True(s.Steps[0].WarnOnly);
+        Assert.False(s.Steps[1].Expected);
+        Assert.False(s.Steps[1].WarnOnly);
+        Assert.False(s.Steps[2].WarnOnly);
+    }
+
+    [Fact]
+    public void Video_visible_needs_a_boolean()
+    {
+        Assert.Throws<FormatException>(() => AutomationScript.Parse("""{"steps":[{"videoVisible":"yes"}]}"""));
+    }
+
+    [Fact]
+    public void A_warning_is_in_the_result_and_does_not_fail_it()
+    {
+        var json = new AutomationResult("x", true, [new StepResult(1, "video", false, 0.1, "covered") { Warned = true }], "").ToJson();
+
+        Assert.Contains("\"warned\": true", json, StringComparison.Ordinal);
+        Assert.Contains("\"passed\": true", json, StringComparison.Ordinal);
+    }
 }
