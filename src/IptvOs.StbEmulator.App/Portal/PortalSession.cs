@@ -100,6 +100,7 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         if (_options.FixtureFolder is not null)
         {
             web.SetVirtualHostNameToFolderMapping(CommandLineOptions.FixtureHost, Path.GetFullPath(_options.FixtureFolder), CoreWebView2HostResourceAccessKind.Allow);
+            web.SetVirtualHostNameToFolderMapping(CommandLineOptions.FixtureForeignHost, Path.GetFullPath(_options.FixtureFolder), CoreWebView2HostResourceAccessKind.Allow);
         }
 
         _shimInstall = InstallShimAsync(web);
