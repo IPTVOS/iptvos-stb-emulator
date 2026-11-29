@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0-windows10.0.17763": {
+      "iptvos.stbemulator.core": {
+        "type": "Project"
+      }
+    },
+    "net8.0-windows10.0.17763/win-x64": {}
+  }
+}

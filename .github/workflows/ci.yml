@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  # Release builds are made only here, from a clean checkout, so that the
+  # output can later be signed (SignPath) without trusting a developer machine.
+  VERSION_SUFFIX: ci.${{ github.run_number }}
+
+jobs:
+  windows:
+    name: Build, test and package (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Show SDK
+        run: dotnet --info
+
+      - name: Restore (locked)
+        run: dotnet restore --locked-mode
+
+      - name: Build
+        run: dotnet build -c Release --no-restore -p:VersionSuffix=${{ env.VERSION_SUFFIX }}
+
+      - name: Test
+        run: dotnet test -c Release --no-build --logger trx --results-directory TestResults
+
+      - name: Publish app (win-x64, self-contained)
+        run: >
+          dotnet publish src/IptvOs.StbEmulator.App
+          -c Release -r win-x64 --self-contained
+          -p:VersionSuffix=${{ env.VERSION_SUFFIX }}
+          -o out/app
+
+      - name: Package unsigned zip
+        id: package
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md out/app/
+          $version = dotnet msbuild src/IptvOs.StbEmulator.App -getProperty:Version "-p:VersionSuffix=$env:VERSION_SUFFIX"
+          if ($LASTEXITCODE -ne 0 -or -not $version) { throw "could not read the version" }
+          $zip = "IptvOsStbEmulator-$version-win-x64-unsigned.zip"
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Compress-Archive -Path out/app/* -DestinationPath "artifacts/$zip"
+          $hash = (Get-FileHash "artifacts/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "zip=artifacts/$zip" >> $env:GITHUB_OUTPUT
+          "### Unsigned build`n`n``$zip```n`nSHA-256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-windows
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 14
+
+  linux:
+    # Agents and contributors without Windows build here; keep it working.
+    name: Build and test (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore (locked)
+        run: dotnet restore --locked-mode
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Test
+        run: dotnet test -c Release --no-build
