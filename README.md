@@ -27,6 +27,7 @@ how to start it past SmartScreen and the known limits.
 | Profiles: portal URL, MAC, serial, model, resolution | v0.1 |
 | Video (libmpv) under the page, `SetViewport` / `SetPIG` | v0.1 |
 | Remote: keyboard map and on-screen remote, F12 DevTools | v0.1 |
+| Box screen only; toolbar in developer mode, full screen | next build |
 | Track selection, timeshift, more model profiles | planned (Phase 2) |
 | Signed builds, Microsoft Store | planned (later) |
 
@@ -36,12 +37,25 @@ how to start it past SmartScreen and the known limits.
 2. In **Settings**, enter the portal URL your provider gave you. A random MAC
    address (`00:1A:79:…`) is filled in; change it to the one your provider
    registered. Choose the model.
-3. **Save and open**. Use the keyboard or **Remote** like a remote control.
+3. **Save and open**. The keyboard is the remote control.
 
 Keys: arrows, Enter = OK, Backspace = Back, Esc = Exit, digits,
 PageUp/PageDown, Tab / Shift+Tab = channel +/−, F1–F4 = red/green/yellow/blue,
 F11 = Menu, Alt+R = play/pause, Alt+S = stop, Alt+Y = info, Alt+B / Alt+F =
-rewind / forward, F12 = developer tools.
+rewind / forward.
+
+The window shows only the box screen. Its own commands are in the title bar
+menu (right-click the title bar) and on these keys:
+
+| Key | Command |
+|---|---|
+| Ctrl+Shift+S | Settings (portal URL, MAC, model) |
+| Ctrl+Shift+K | On-screen remote |
+| Ctrl+Shift+R | Reload the portal |
+| Ctrl+Shift+F | Full screen on / off |
+| Ctrl+Shift+D | Developer mode on / off: toolbar with status line, F12 = developer tools |
+
+`IptvOsStbEmulator.exe --dev` starts in developer mode.
 
 ## Requirements
 

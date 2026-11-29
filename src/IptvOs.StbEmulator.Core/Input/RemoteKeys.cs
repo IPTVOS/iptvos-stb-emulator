@@ -11,6 +11,16 @@ public enum RemoteButton
     Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
 }
 
+/// <summary>Commands of the emulator window itself (not remote buttons).</summary>
+public enum HostShortcut
+{
+    Settings,
+    Remote,
+    Reload,
+    DeveloperMode,
+    FullScreen,
+}
+
 /// <summary>The <c>keydown</c> a portal receives for a button.</summary>
 public readonly record struct KeyStroke(int KeyCode, bool Ctrl, bool Alt, bool Shift, string Key, string Code);
 
@@ -100,9 +110,39 @@ public static class KeyboardMap
     private const int VkMediaStop = 0xB2;
     private const int VkMediaPlayPause = 0xB3;
 
-    /// <summary>F12 without modifiers opens the developer tools; it is not a remote key.</summary>
+    /// <summary>F12 without modifiers opens the developer tools (developer mode only); it is not a remote key.</summary>
     public static bool IsDevToolsKey(int virtualKey, bool ctrl, bool alt, bool shift) =>
         virtualKey == VkF12 && !ctrl && !alt && !shift;
+
+    /// <summary>
+    /// Ctrl+Shift+letter commands of the emulator window. No button in the
+    /// remote key table uses Ctrl and Shift together, so the portal loses nothing.
+    /// </summary>
+    public static bool TryHostShortcut(int virtualKey, bool ctrl, bool alt, bool shift, out HostShortcut shortcut)
+    {
+        shortcut = default;
+        if (!ctrl || !shift || alt)
+        {
+            return false;
+        }
+
+        HostShortcut? s = virtualKey switch
+        {
+            'S' => HostShortcut.Settings,
+            'K' => HostShortcut.Remote,
+            'R' => HostShortcut.Reload,
+            'D' => HostShortcut.DeveloperMode,
+            'F' => HostShortcut.FullScreen,
+            _ => null,
+        };
+        if (s is { } found)
+        {
+            shortcut = found;
+            return true;
+        }
+
+        return false;
+    }
 
     public static bool TryMap(int virtualKey, bool ctrl, bool alt, bool shift, out RemoteButton button)
     {
