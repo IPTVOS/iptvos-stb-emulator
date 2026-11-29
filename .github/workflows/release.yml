@@ -1,0 +1,231 @@
+name: Release
+
+# Runs when a maintainer pushes a release tag:
+#   v0.2.0         -> draft release (checked and published by hand)
+#   v0.2.0-beta.1  -> published pre-release (offered only to users who opted in
+#                     to pre-releases, and to copies that are pre-releases)
+# The tag must match <VersionPrefix> in Directory.Build.props, and
+# docs/release-notes/v<VersionPrefix>.md must exist.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+jobs:
+  build:
+    name: Build, test and package (windows-latest)
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Version from the tag
+        id: version
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Same rules as ReleaseVersion.TryParseTag (src/IptvOs.StbEmulator.Core/Updates).
+          if ($env:TAG -cnotmatch '^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$') {
+            throw "tag '$env:TAG' is not vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE"
+          }
+          $version = $env:TAG.Substring(1)
+          $base = $version.Split('-')[0]
+          if (($version.Split('-', 2) | Select-Object -Skip 1) -match '(^|\.)0[0-9]+(\.|$)') { throw "numeric pre-release parts must not start with 0" }
+          $prefix = dotnet msbuild src/IptvOs.StbEmulator.App -getProperty:VersionPrefix
+          if ($prefix -ne $base) { throw "tag $env:TAG does not match <VersionPrefix>$prefix</VersionPrefix> in Directory.Build.props" }
+          $notes = "docs/release-notes/v$base.md"
+          if (-not (Test-Path $notes)) { throw "$notes is missing" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "prerelease=$(if ($version.Contains('-')) { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
+          "notes=$notes" >> $env:GITHUB_OUTPUT
+          "### Release $env:TAG`n`nVersion ``$version``, notes ``$notes``" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Cache libmpv archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/cache
+          key: libmpv-${{ hashFiles('build/libmpv.json') }}
+
+      - name: Fetch libmpv (pinned LGPL build, SHA-256 checked)
+        shell: pwsh
+        run: ./build/fetch-libmpv.ps1
+
+      - name: Restore (locked)
+        run: dotnet restore --locked-mode
+
+      - name: Build
+        run: dotnet build -c Release --no-restore -p:Version=${{ steps.version.outputs.version }}
+
+      - name: Test (.NET)
+        run: dotnet test -c Release --no-build
+
+      - name: Test (box API shim, Node)
+        run: node --test tests/shim/stb-shim.test.mjs
+
+      - name: Publish app (win-x64, self-contained)
+        run: >
+          dotnet publish src/IptvOs.StbEmulator.App
+          -c Release -r win-x64 --self-contained
+          -p:Version=${{ steps.version.outputs.version }}
+          -o out/app
+
+      - name: Add licences and release notes
+        shell: pwsh
+        run: |
+          if (-not (Test-Path out/app/libmpv-2.dll)) { throw "libmpv-2.dll is missing from the publish folder" }
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md out/app/
+          Copy-Item '${{ steps.version.outputs.notes }}' out/app/RELEASE-NOTES.md
+          Copy-Item licenses out/app/licenses -Recurse
+
+      # ---------------------------------------------------------------------
+      # Code signing (SignPath) – DISABLED until the owner has set it up.
+      # To enable: create the SignPath project, add the repository secret
+      # SIGNPATH_API_TOKEN (owner only; agents never see or set it), fill in
+      # the slugs below and change both `if: false` to `if: true`.
+      # This signs the app files before packing. Setup.exe and Update.exe are
+      # Velopack's own binaries and need a second signing request after
+      # `vpk pack` (or vpk's --signTemplate); that is part of the signing task.
+      # ---------------------------------------------------------------------
+      - name: "[disabled] Upload unsigned app for signing"
+        id: unsigned
+        if: false
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-app
+          path: out/app
+          retention-days: 1
+
+      - name: "[disabled] Sign app files (SignPath)"
+        if: false
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: "<signpath-organization-id>"
+          project-slug: "iptvos-stb-emulator"
+          signing-policy-slug: "release-signing"
+          artifact-configuration-slug: "app-folder"
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: out/app
+
+      - name: Previous release (for delta updates)
+        shell: pwsh
+        env:
+          VPK_TOKEN: ${{ github.token }}
+        run: |
+          dotnet tool restore
+          $pre = if ('${{ steps.version.outputs.prerelease }}' -eq 'true') { @('--pre') } else { @() }
+          dotnet vpk download github --skip-updates --repoUrl "https://github.com/${{ github.repository }}" --channel win --outputDir artifacts/velopack @pre
+          if ($LASTEXITCODE -ne 0) {
+            # The first release has no predecessor; it then ships without a delta package.
+            "::warning::no previous Velopack release found; this release has no delta package"
+            Remove-Item artifacts/velopack -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Package installer and update packages (Velopack)
+        shell: pwsh
+        run: >
+          ./build/pack-velopack.ps1 -Version '${{ steps.version.outputs.version }}' -PackDir out/app
+          -OutputDir artifacts/velopack -ReleaseNotes '${{ steps.version.outputs.notes }}'
+
+      - name: Install -> start -> uninstall (Setup.exe --silent)
+        shell: pwsh
+        run: ./build/smoke-install.ps1 -Setup artifacts/velopack/IptvOsStbEmulator-win-Setup.exe -OutputDir smoke
+
+      - name: Upload install test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install-smoke
+          path: smoke
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $files = Get-Content artifacts/velopack/assets.win.json -Raw | ConvertFrom-Json | ForEach-Object { $_.RelativeFileName }
+          $lines = foreach ($f in $files) { "$((Get-FileHash "artifacts/velopack/$f" -Algorithm SHA256).Hash.ToLowerInvariant())  $f" }
+          $lines | Set-Content -Encoding ascii artifacts/SHA256SUMS.txt
+          "### SHA-256`n`n``````" >> $env:GITHUB_STEP_SUMMARY
+          $lines >> $env:GITHUB_STEP_SUMMARY
+          "``````" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            artifacts/velopack
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    # The only job that can write to the repository: it creates the GitHub
+    # Release and uploads the files built and tested above.
+    name: Create the GitHub Release
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out (tool manifest and SDK pin only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Files at the top level (global.json) are always checked out.
+          sparse-checkout: .config
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: artifacts
+
+      - name: Upload to GitHub Releases (vpk)
+        shell: pwsh
+        env:
+          VPK_TOKEN: ${{ github.token }}
+        run: |
+          dotnet tool restore
+          $version = '${{ needs.build.outputs.version }}'
+          # Stable tags stay a draft until a maintainer publishes them; pre-releases go out at once.
+          $mode = if ('${{ needs.build.outputs.prerelease }}' -eq 'true') { @('--pre', '--publish') } else { @() }
+          dotnet vpk upload github --skip-updates --repoUrl "https://github.com/${{ github.repository }}" --channel win `
+            --outputDir artifacts/velopack --tag '${{ github.ref_name }}' --targetCommitish '${{ github.sha }}' `
+            --releaseName "IPTV OS STB Emulator $version" @mode
+          if ($LASTEXITCODE -ne 0) { throw "vpk upload failed (exit code $LASTEXITCODE)" }
+
+      - name: Add checksums to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload '${{ github.ref_name }}' artifacts/SHA256SUMS.txt --repo '${{ github.repository }}'
