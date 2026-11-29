@@ -4,6 +4,10 @@ IPTV OS STB Emulator is licensed under the MIT licence (see `LICENSE`). It
 ships with the components below. Each keeps its own licence; licence texts
 are in the `licenses` folder of the build.
 
+None of these files is signed by this project (see "Code signing policy" in
+`README.md`): Microsoft's files keep Microsoft's signatures, and
+`libmpv-2.dll` is shipped unsigned, as published upstream.
+
 ## .NET runtime and Windows Desktop (WPF)
 
 - Used for: the application runtime. CI builds are self-contained, so the
