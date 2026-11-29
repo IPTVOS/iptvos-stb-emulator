@@ -1,0 +1,61 @@
+<Window x:Class="IptvOs.StbEmulator.App.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Box settings" Width="620" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid Margin="16">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="130" />
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Text="Profile name" VerticalAlignment="Center" />
+    <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" x:Name="NameBox" Margin="0,4" />
+
+    <TextBlock Grid.Row="1" Text="Portal URL" VerticalAlignment="Center" />
+    <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" x:Name="PortalBox" Margin="0,4" ToolTip="The address your provider gave you, e.g. https://portal.example/c/" />
+
+    <TextBlock Grid.Row="2" Text="MAC address" VerticalAlignment="Center" />
+    <TextBox Grid.Row="2" Grid.Column="1" x:Name="MacBox" Margin="0,4" FontFamily="Consolas" />
+    <Button Grid.Row="2" Grid.Column="2" Content="New random" Margin="6,4,0,4" Padding="8,0" Click="OnRandomMac" />
+
+    <TextBlock Grid.Row="3" Text="Serial number" VerticalAlignment="Center" />
+    <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" x:Name="SerialBox" Margin="0,4" FontFamily="Consolas" ToolTip="Leave empty to derive one from the MAC address" />
+
+    <TextBlock Grid.Row="4" Text="Model" VerticalAlignment="Center" />
+    <ComboBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" x:Name="ModelBox" Margin="0,4" />
+
+    <TextBlock Grid.Row="5" Text="Resolution" VerticalAlignment="Center" />
+    <ComboBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" x:Name="ResolutionBox" Margin="0,4" IsEditable="True" ToolTip="Empty: the model's default" />
+
+    <TextBlock Grid.Row="6" Text="Language" VerticalAlignment="Center" />
+    <TextBox Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" x:Name="LanguageBox" Margin="0,4" MaxLength="2" />
+
+    <TextBlock Grid.Row="7" Text="Time zone" VerticalAlignment="Center" />
+    <TextBox Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TimeZoneBox" Margin="0,4" ToolTip="IANA name, e.g. Europe/Berlin" />
+
+    <TextBlock Grid.Row="8" Text="User agent" VerticalAlignment="Center" />
+    <TextBox Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="2" x:Name="UserAgentBox" Margin="0,4" ToolTip="Leave empty to use the model's user agent" />
+
+    <TextBlock Grid.Row="9" Grid.ColumnSpan="3" x:Name="ErrorText" Foreground="#FFC0392B" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+    <StackPanel Grid.Row="10" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button Content="Save and open" IsDefault="True" Padding="14,3" Margin="0,0,8,0" Click="OnSave" />
+      <Button Content="Cancel" IsCancel="True" Padding="14,3" />
+    </StackPanel>
+  </Grid>
+</Window>

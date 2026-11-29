@@ -1,0 +1,19 @@
+{
+  // End-to-end run against the IPTV OS HTML portal with a test line:
+  //   IptvOsStbEmulator --portal-env E2E_PORTAL_URL --mac-env E2E_MAC --automation tests/e2e/portal.json --output <dir>
+  // The portal URL and MAC are CI secrets. No screenshots are kept for this run.
+  "name": "iptvos-portal",
+  "timeoutSeconds": 300,
+  "steps": [
+    { "label": "box API present in the portal page", "waitFor": "typeof gSTB === 'object' && gSTB.Play && document.readyState === 'complete'", "timeoutSeconds": 60 },
+    { "label": "signed in with the MAC: home screen", "waitFor": "!!document.querySelector('.tiles .tile')", "timeoutSeconds": 90 },
+    { "label": "the portal sees a box, not a browser", "assert": "document.querySelector('.tiles .tile.focus') !== null && !!window.gSTB.GetDeviceMacAddress()" },
+    { "label": "OK on Live TV", "key": "Ok" },
+    { "label": "channel list", "waitFor": "document.querySelectorAll('#chans .row').length > 0", "timeoutSeconds": 60 },
+    { "label": "OK on the first channel", "key": "Ok" },
+    { "label": "live channel plays through gSTB.Play (libmpv)", "waitPlayback": 5, "timeoutSeconds": 90 },
+    { "label": "the page's own <video>/hls.js is not used", "assert": "(function () { var v = document.getElementById('vid'); return !v || (!v.currentSrc && !v.getAttribute('src') && v.style.display !== 'block'); })()" },
+    { "label": "Back to the home screen", "key": "Back" },
+    { "label": "home screen again, player stopped", "waitFor": "!!document.querySelector('.tiles .tile') && !gSTB.IsPlaying()", "timeoutSeconds": 20 }
+  ]
+}

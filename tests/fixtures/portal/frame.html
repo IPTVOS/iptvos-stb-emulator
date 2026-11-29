@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<script>
+  // First script of the frame document.
+  try { window.parent.__frameEarly = typeof window.gSTB; } catch (e) { /* cross-origin */ }
+</script>
+</head>
+<body style="margin:0;background:transparent;color:#fff;font:14px sans-serif">frame: gSTB is <span id="t"></span>
+<script>document.getElementById('t').textContent = typeof window.gSTB;</script>
+</body>
+</html>

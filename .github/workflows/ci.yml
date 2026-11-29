@@ -9,9 +9,12 @@ on:
 permissions:
   contents: read
 
+# Runs are not cancelled when a newer commit arrives: a cancelled portal
+# test can leave the test line's session open (it is tied to the runner's
+# address for a few minutes) and make the next run's sign-in fail.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -25,6 +28,9 @@ jobs:
   windows:
     name: Build, test and package (windows-latest)
     runs-on: windows-latest
+    outputs:
+      zip-name: ${{ steps.package.outputs.name }}
+      has-portal-secrets: ${{ steps.secrets.outputs.present }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,14 +45,27 @@ jobs:
       - name: Show SDK
         run: dotnet --info
 
+      - name: Cache libmpv archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/cache
+          key: libmpv-${{ hashFiles('build/libmpv.json') }}
+
+      - name: Fetch libmpv (pinned LGPL build, SHA-256 checked)
+        shell: pwsh
+        run: ./build/fetch-libmpv.ps1
+
       - name: Restore (locked)
         run: dotnet restore --locked-mode
 
       - name: Build
         run: dotnet build -c Release --no-restore -p:VersionSuffix=${{ env.VERSION_SUFFIX }}
 
-      - name: Test
+      - name: Test (.NET)
         run: dotnet test -c Release --no-build --logger trx --results-directory TestResults
+
+      - name: Test (box API shim, Node)
+        run: node --test tests/shim/stb-shim.test.mjs
 
       - name: Publish app (win-x64, self-contained)
         run: >
@@ -55,11 +74,46 @@ jobs:
           -p:VersionSuffix=${{ env.VERSION_SUFFIX }}
           -o out/app
 
+      - name: Add licences and release notes
+        shell: pwsh
+        run: |
+          if (-not (Test-Path out/app/libmpv-2.dll)) { throw "libmpv-2.dll is missing from the publish folder" }
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md out/app/
+          Copy-Item docs/release-notes/v0.1.0.md out/app/RELEASE-NOTES.md
+          Copy-Item licenses out/app/licenses -Recurse
+
+      - name: End-to-end test – local fixture portal
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD 'e2e/fixture'
+          $arguments = @('--fixture', 'tests/fixtures/portal', '--automation', 'tests/e2e/fixture.json',
+                         '--output', $out, '--user-data', (Join-Path $env:RUNNER_TEMP 'wv2-fixture'), '--mpv-vo', 'gpu,null')
+          $p = Start-Process -FilePath out/app/IptvOsStbEmulator.exe -ArgumentList $arguments -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'the emulator did not finish within 5 minutes' }
+          Get-Content (Join-Path $out 'app.log') -ErrorAction SilentlyContinue
+          $result = Get-Content (Join-Path $out 'result.json') -Raw -ErrorAction SilentlyContinue
+          $result
+          if ($result) {
+            $r = $result | ConvertFrom-Json
+            "### End-to-end: local fixture portal`n" >> $env:GITHUB_STEP_SUMMARY
+            foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
+          }
+          if ($p.ExitCode -ne 0) { throw "fixture end-to-end test failed (exit code $($p.ExitCode))" }
+          if (-not $result -or -not ($result | ConvertFrom-Json).passed) { throw 'fixture end-to-end test failed (result.json)' }
+
+      - name: Upload fixture test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-fixture
+          path: e2e/fixture
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Package unsigned zip
         id: package
         shell: pwsh
         run: |
-          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md out/app/
           $version = dotnet msbuild src/IptvOs.StbEmulator.App -getProperty:Version "-p:VersionSuffix=$env:VERSION_SUFFIX"
           if ($LASTEXITCODE -ne 0 -or -not $version) { throw "could not read the version" }
           $zip = "IptvOsStbEmulator-$version-win-x64-unsigned.zip"
@@ -67,6 +121,7 @@ jobs:
           Compress-Archive -Path out/app/* -DestinationPath "artifacts/$zip"
           $hash = (Get-FileHash "artifacts/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
           "zip=artifacts/$zip" >> $env:GITHUB_OUTPUT
+          "name=$zip" >> $env:GITHUB_OUTPUT
           "### Unsigned build`n`n``$zip```n`nSHA-256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Upload zip
@@ -85,6 +140,81 @@ jobs:
           path: TestResults
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Portal test secrets present?
+        id: secrets
+        shell: bash
+        env:
+          E2E_PORTAL_URL: ${{ secrets.E2E_PORTAL_URL }}
+          E2E_MAC: ${{ secrets.E2E_MAC }}
+        run: |
+          if [ -n "$E2E_PORTAL_URL" ] && [ -n "$E2E_MAC" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::E2E_PORTAL_URL / E2E_MAC are not set; the IPTV OS portal end-to-end test is skipped."
+          fi
+
+  e2e-portal:
+    # Against the IPTV OS HTML portal with a test line. Needs the repository
+    # secrets E2E_PORTAL_URL and E2E_MAC (not available to pull requests from forks).
+    name: End-to-end – IPTV OS portal (windows-latest)
+    needs: windows
+    if: needs.windows.outputs.has-portal-secrets == 'true'
+    runs-on: windows-latest
+    # A box has one session at a time; runs must not overlap.
+    concurrency:
+      group: e2e-portal
+      cancel-in-progress: false
+    steps:
+      - name: Check out (test scripts only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tests/e2e
+
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.windows.outputs.zip-name }}
+          path: dl
+
+      - name: Run the portal script
+        shell: pwsh
+        env:
+          E2E_PORTAL_URL: ${{ secrets.E2E_PORTAL_URL }}
+          E2E_MAC: ${{ secrets.E2E_MAC }}
+        run: |
+          $zip = Get-ChildItem dl -Recurse -Filter *.zip | Select-Object -First 1
+          if ($zip) { Expand-Archive $zip.FullName -DestinationPath app } else { Copy-Item dl app -Recurse }
+          $exe = Get-ChildItem app -Recurse -Filter IptvOsStbEmulator.exe | Select-Object -First 1
+          $out = Join-Path $PWD 'e2e/portal'
+          $arguments = @('--portal-env', 'E2E_PORTAL_URL', '--mac-env', 'E2E_MAC', '--automation', 'tests/e2e/portal.json',
+                         '--output', $out, '--user-data', (Join-Path $env:RUNNER_TEMP 'wv2-portal'), '--mpv-vo', 'gpu,null')
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList $arguments -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'the emulator did not finish within 7 minutes' }
+          # Both files are redacted by the app (portal key, stream credentials, MAC tail).
+          Get-Content (Join-Path $out 'app.log') -ErrorAction SilentlyContinue
+          $result = Get-Content (Join-Path $out 'result.json') -Raw -ErrorAction SilentlyContinue
+          $result
+          if ($result) {
+            $r = $result | ConvertFrom-Json
+            "### End-to-end: IPTV OS portal`n" >> $env:GITHUB_STEP_SUMMARY
+            foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
+          }
+          if ($p.ExitCode -ne 0) { throw "portal end-to-end test failed (exit code $($p.ExitCode))" }
+          if (-not $result -or -not ($result | ConvertFrom-Json).passed) { throw 'portal end-to-end test failed (result.json)' }
+
+      - name: Upload portal test output (redacted log and result only)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-portal
+          path: |
+            e2e/portal/result.json
+            e2e/portal/app.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   linux:
     # Agents and contributors without Windows build here; keep it working.
@@ -107,5 +237,8 @@ jobs:
       - name: Build
         run: dotnet build -c Release --no-restore
 
-      - name: Test
+      - name: Test (.NET)
         run: dotnet test -c Release --no-build
+
+      - name: Test (box API shim, Node)
+        run: node --test tests/shim/stb-shim.test.mjs
