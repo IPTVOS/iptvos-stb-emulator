@@ -7,18 +7,20 @@
         Background="Black"
         WindowStartupLocation="CenterScreen">
   <!--
-    The toolbar is plain WPF. The box screen below it is a native surface
-    (PortalSurface): video window at the bottom, portal page above it through
-    DirectComposition. WPF draws nothing over the surface (airspace), so
-    dialogs and the remote are separate windows.
+    The toolbar is plain WPF and shows only in developer mode (Ctrl+Shift+D or
+    the "dev" switch); normally the window is just the box screen and the keyboard is the
+    remote. The window commands are also in the title bar menu. The box screen
+    is a native surface (PortalSurface): video window at the bottom, portal
+    page above it through DirectComposition. WPF draws nothing over the
+    surface (airspace), so dialogs and the remote are separate windows.
   -->
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="#FF1E1E1E" Padding="6,4">
+    <Border x:Name="Toolbar" DockPanel.Dock="Top" Background="#FF1E1E1E" Padding="6,4" Visibility="Collapsed">
       <DockPanel LastChildFill="True">
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-          <Button Content="Settings" Padding="10,2" Margin="0,0,6,0" Click="OnSettings" ToolTip="Portal, MAC, model" />
-          <Button Content="Remote" Padding="10,2" Margin="0,0,6,0" Click="OnRemote" ToolTip="On-screen remote control" />
-          <Button Content="Reload" Padding="10,2" Margin="0,0,6,0" Click="OnReload" ToolTip="Reload the portal" />
+          <Button Content="Settings" Padding="10,2" Margin="0,0,6,0" Click="OnSettings" ToolTip="Portal, MAC, model (Ctrl+Shift+S)" />
+          <Button Content="Remote" Padding="10,2" Margin="0,0,6,0" Click="OnRemote" ToolTip="On-screen remote control (Ctrl+Shift+K)" />
+          <Button Content="Reload" Padding="10,2" Margin="0,0,6,0" Click="OnReload" ToolTip="Reload the portal (Ctrl+Shift+R)" />
           <Button Content="DevTools" Padding="10,2" Margin="0,0,6,0" Click="OnDevTools" ToolTip="Developer tools (F12)" />
         </StackPanel>
         <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -32,7 +34,8 @@
       <StackPanel x:Name="Placeholder" HorizontalAlignment="Center" VerticalAlignment="Center">
         <TextBlock x:Name="TitleText" Foreground="White" FontSize="32" HorizontalAlignment="Center" />
         <TextBlock x:Name="TaglineText" Foreground="#FFB0B0B0" FontSize="16" Margin="0,8,0,0" HorizontalAlignment="Center" />
-        <TextBlock Foreground="#FFB0B0B0" FontSize="14" Margin="0,24,0,0" HorizontalAlignment="Center" Text="Open Settings and enter your portal URL." />
+        <TextBlock Foreground="#FFB0B0B0" FontSize="14" Margin="0,24,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                   Text="Press Ctrl+Shift+S (or right-click the title bar → Settings) and enter your portal URL." />
         <TextBlock x:Name="DisclaimerText" Foreground="#FF808080" FontSize="12" Margin="0,24,0,0" HorizontalAlignment="Center" />
       </StackPanel>
     </Grid>

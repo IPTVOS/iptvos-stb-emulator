@@ -24,6 +24,12 @@ public enum StepKind
     Screenshot,
 
     Sleep,
+
+    /// <summary>
+    /// Check that nothing in the page covers the playing video (or, with
+    /// <c>false</c>, that something does). Reads styles, keeps no picture.
+    /// </summary>
+    VideoVisible,
 }
 
 public sealed record AutomationStep(StepKind Kind, string Label)
@@ -37,6 +43,12 @@ public sealed record AutomationStep(StepKind Kind, string Label)
     public double TimeoutSeconds { get; init; } = 30;
 
     public string Name { get; init; } = string.Empty;
+
+    /// <summary>For <see cref="StepKind.VideoVisible"/>: true = the video must show.</summary>
+    public bool Expected { get; init; }
+
+    /// <summary>A failure is reported as a warning and the script goes on.</summary>
+    public bool WarnOnly { get; init; }
 }
 
 /// <summary>
@@ -111,9 +123,18 @@ public sealed record AutomationScript(string Name, double TimeoutSeconds, IReadO
         {
             step = new AutomationStep(StepKind.Sleep, label) { Seconds = sl.GetDouble() };
         }
+        else if (s.TryGetProperty("videoVisible", out var vv))
+        {
+            if (vv.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new FormatException($"Step {index}: videoVisible is true or false.");
+            }
+
+            step = new AutomationStep(StepKind.VideoVisible, label) { Expected = vv.GetBoolean() };
+        }
         else
         {
-            throw new FormatException($"Step {index}: no known action (waitFor, key, waitPlayback, assert, run, screenshot, sleep).");
+            throw new FormatException($"Step {index}: no known action (waitFor, key, waitPlayback, assert, run, screenshot, sleep, videoVisible).");
         }
 
         if (step.Kind is StepKind.WaitFor or StepKind.Assert or StepKind.Run && step.Expression.Length == 0)
@@ -125,12 +146,17 @@ public sealed record AutomationScript(string Name, double TimeoutSeconds, IReadO
         {
             Label = step.Label.Length > 0 ? step.Label : $"step {index}: {step.Kind}",
             TimeoutSeconds = timeout,
+            WarnOnly = s.TryGetProperty("warnOnly", out var wo) && wo.ValueKind == JsonValueKind.True,
         };
     }
 }
 
 /// <summary>Outcome of one step, written to <c>result.json</c>.</summary>
-public sealed record StepResult(int Index, string Label, bool Passed, double Seconds, string Detail);
+public sealed record StepResult(int Index, string Label, bool Passed, double Seconds, string Detail)
+{
+    /// <summary>The step failed but is marked warnOnly; the script went on.</summary>
+    public bool Warned { get; init; }
+}
 
 public sealed record AutomationResult(string Name, bool Passed, IReadOnlyList<StepResult> Steps, string Failure)
 {

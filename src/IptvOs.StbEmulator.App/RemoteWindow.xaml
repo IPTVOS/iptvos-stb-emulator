@@ -54,6 +54,6 @@
       <Button Content="Rec" Tag="Record" />
     </UniformGrid>
     <TextBlock Foreground="#FF909090" FontSize="11" TextWrapping="Wrap" Margin="2,8,2,0"
-               Text="Keyboard: arrows, Enter = OK, Backspace = Back, Esc = Exit, F1–F4 colour keys, F11 Menu, Alt+R play/pause, Alt+S stop, Alt+Y info, F12 developer tools." />
+               Text="Keyboard: arrows, Enter = OK, Backspace = Back, Esc = Exit, F1–F4 colour keys, F11 Menu, Alt+R play/pause, Alt+S stop, Alt+Y info. Ctrl+Shift+S settings, Ctrl+Shift+F full screen, Ctrl+Shift+D developer mode." />
   </StackPanel>
 </Window>

@@ -132,7 +132,7 @@ jobs:
           if ($result) {
             $r = $result | ConvertFrom-Json
             "### End-to-end: local fixture portal`n" >> $env:GITHUB_STEP_SUMMARY
-            foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
+            foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } elseif ($s.warned) { 'WARN' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
           }
           if ($p.ExitCode -ne 0) { throw "fixture end-to-end test failed (exit code $($p.ExitCode))" }
           if (-not $result -or -not ($result | ConvertFrom-Json).passed) { throw 'fixture end-to-end test failed (result.json)' }
@@ -236,8 +236,9 @@ jobs:
           if ($result) {
             $r = $result | ConvertFrom-Json
             "### End-to-end: IPTV OS portal`n" >> $env:GITHUB_STEP_SUMMARY
-            foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
+            foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } elseif ($s.warned) { 'WARN' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
           }
+          if ($result) { foreach ($s in ($result | ConvertFrom-Json).steps | Where-Object { $_.warned }) { "::warning::portal e2e: $($s.label) — $($s.detail)" } }
           if ($p.ExitCode -ne 0) { throw "portal end-to-end test failed (exit code $($p.ExitCode))" }
           if (-not $result -or -not ($result | ConvertFrom-Json).passed) { throw 'portal end-to-end test failed (result.json)' }
 

@@ -56,6 +56,12 @@ internal sealed class PortalSession : IBoxHost, IDisposable
     /// <summary>A navigation finished (true = success).</summary>
     public event Action<bool>? NavigationCompleted;
 
+    /// <summary>A window command (Ctrl+Shift+letter) was pressed while the page had focus.</summary>
+    public event Action<HostShortcut>? ShortcutPressed;
+
+    /// <summary>F12 opens the developer tools only in developer mode.</summary>
+    public bool DeveloperMode { get; set; }
+
     public CoreWebView2? WebView => _web;
 
     public BoxController? Box => _box;
@@ -456,10 +462,25 @@ internal sealed class PortalSession : IBoxHost, IDisposable
         var ctrl = Win32.IsKeyDown(Win32.VK_CONTROL);
         var alt = Win32.IsKeyDown(Win32.VK_MENU);
         var shift = Win32.IsKeyDown(Win32.VK_SHIFT);
+        if (KeyboardMap.TryHostShortcut(vk, ctrl, alt, shift, out var shortcut))
+        {
+            e.Handled = true;
+            if (e.PhysicalKeyStatus.WasKeyDown == 0) // not an auto-repeat
+            {
+                ShortcutPressed?.Invoke(shortcut);
+            }
+
+            return;
+        }
+
         if (KeyboardMap.IsDevToolsKey(vk, ctrl, alt, shift))
         {
             e.Handled = true;
-            OpenDevTools();
+            if (DeveloperMode)
+            {
+                OpenDevTools();
+            }
+
             return;
         }
 

@@ -42,4 +42,21 @@ public class E2eScriptTests
         Assert.True(File.Exists(RepoFile("tests", "fixtures", "portal", "index.html")));
         Assert.True(File.Exists(RepoFile("tests", "fixtures", "portal", "frame.html")));
     }
+
+    [Fact]
+    public void Fixture_checks_the_cover_check_both_ways()
+    {
+        var script = AutomationScript.Parse(File.ReadAllText(RepoFile("tests", "e2e", "fixture.json")));
+
+        Assert.Contains(script.Steps, s => s.Kind == StepKind.VideoVisible && s.Expected && !s.WarnOnly);
+        Assert.Contains(script.Steps, s => s.Kind == StepKind.VideoVisible && !s.Expected && !s.WarnOnly);
+    }
+
+    [Fact]
+    public void Portal_script_checks_that_the_video_shows()
+    {
+        var script = AutomationScript.Parse(File.ReadAllText(RepoFile("tests", "e2e", "portal.json")));
+
+        Assert.Contains(script.Steps, s => s.Kind == StepKind.VideoVisible && s.Expected);
+    }
 }

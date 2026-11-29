@@ -91,4 +91,32 @@ public class RemoteKeysTests
         Assert.False(KeyboardMap.IsDevToolsKey(0x7B, true, false, false));
         Assert.False(KeyboardMap.IsDevToolsKey(0x7A, false, false, false));
     }
+
+    [Theory]
+    [InlineData('S', HostShortcut.Settings)]
+    [InlineData('K', HostShortcut.Remote)]
+    [InlineData('R', HostShortcut.Reload)]
+    [InlineData('D', HostShortcut.DeveloperMode)]
+    [InlineData('F', HostShortcut.FullScreen)]
+    public void Ctrl_shift_letters_are_window_commands(char key, HostShortcut expected)
+    {
+        Assert.True(KeyboardMap.TryHostShortcut(key, ctrl: true, alt: false, shift: true, out var s));
+        Assert.Equal(expected, s);
+        Assert.False(KeyboardMap.TryMap(key, ctrl: true, alt: false, shift: true, out _));
+    }
+
+    [Fact]
+    public void Window_commands_need_ctrl_and_shift_only()
+    {
+        Assert.False(KeyboardMap.TryHostShortcut('S', ctrl: true, alt: false, shift: false, out _));
+        Assert.False(KeyboardMap.TryHostShortcut('S', ctrl: false, alt: false, shift: true, out _));
+        Assert.False(KeyboardMap.TryHostShortcut('S', ctrl: true, alt: true, shift: true, out _));
+        Assert.False(KeyboardMap.TryHostShortcut('Q', ctrl: true, alt: false, shift: true, out _));
+    }
+
+    [Fact]
+    public void No_remote_button_uses_ctrl_and_shift_together()
+    {
+        Assert.DoesNotContain(RemoteKeys.All.Values, k => k.Ctrl && k.Shift);
+    }
 }
