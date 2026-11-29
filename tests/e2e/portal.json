@@ -12,6 +12,8 @@
     { "label": "channel list", "waitFor": "document.querySelectorAll('#chans .row').length > 0", "timeoutSeconds": 60 },
     { "label": "OK on the first channel", "key": "Ok" },
     { "label": "live channel plays through gSTB.Play (libmpv)", "waitPlayback": 5, "timeoutSeconds": 90 },
+    // Warning only until the portal fix of IPT-517 (html background while playing) is deployed; then make it a hard check.
+    { "label": "nothing in the portal page covers the video", "videoVisible": true, "warnOnly": true, "timeoutSeconds": 5 },
     { "label": "the page's own <video>/hls.js is not used", "assert": "(function () { var v = document.getElementById('vid'); return !v || (!v.currentSrc && !v.getAttribute('src') && v.style.display !== 'block'); })()" },
     { "label": "Back to the home screen", "key": "Back" },
     { "label": "home screen again, player stopped", "waitFor": "!!document.querySelector('.tiles .tile') && !gSTB.IsPlaying()", "timeoutSeconds": 20 }
