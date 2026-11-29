@@ -7,6 +7,8 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>IptvOs.StbEmulator.App</RootNamespace>
     <AssemblyName>IptvOsStbEmulator</AssemblyName>
+    <!-- File description shown by Windows (Task Manager, file properties). -->
+    <AssemblyTitle>IPTV OS STB Emulator</AssemblyTitle>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Function pointers for the DirectComposition and libmpv C APIs. -->

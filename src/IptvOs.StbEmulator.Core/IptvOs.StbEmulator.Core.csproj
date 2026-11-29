@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>IptvOs.StbEmulator.Core</RootNamespace>
+    <AssemblyTitle>IPTV OS STB Emulator core library</AssemblyTitle>
   </PropertyGroup>
 
   <ItemGroup>
