@@ -1,0 +1,59 @@
+<Window x:Class="IptvOs.StbEmulator.App.RemoteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Remote" Width="230" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="True" Background="#FF202020">
+  <!-- Buttons carry the RemoteButton name in Tag; see RemoteWindow.xaml.cs. -->
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Margin" Value="2" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Focusable" Value="False" />
+      <EventSetter Event="Click" Handler="OnButton" />
+    </Style>
+  </Window.Resources>
+  <StackPanel Margin="8">
+    <UniformGrid Columns="3">
+      <Button Content="Power" Tag="Power" />
+      <Button Content="Mute" Tag="Mute" />
+      <Button Content="Menu" Tag="Menu" />
+    </UniformGrid>
+    <UniformGrid Columns="3" Margin="0,6,0,0">
+      <Button Content="1" Tag="Digit1" /><Button Content="2" Tag="Digit2" /><Button Content="3" Tag="Digit3" />
+      <Button Content="4" Tag="Digit4" /><Button Content="5" Tag="Digit5" /><Button Content="6" Tag="Digit6" />
+      <Button Content="7" Tag="Digit7" /><Button Content="8" Tag="Digit8" /><Button Content="9" Tag="Digit9" />
+      <Button Content="Info" Tag="Info" /><Button Content="0" Tag="Digit0" /><Button Content="Back" Tag="Back" />
+    </UniformGrid>
+    <UniformGrid Columns="3" Margin="0,6,0,0">
+      <Button Content="Exit" Tag="Exit" /><Button Content="▲" Tag="Up" /><Button Content="Set" Tag="Set" />
+      <Button Content="◀" Tag="Left" /><Button Content="OK" Tag="Ok" FontWeight="Bold" /><Button Content="▶" Tag="Right" />
+      <Button Content="TV" Tag="Tv" /><Button Content="▼" Tag="Down" /><Button Content="App" Tag="App" />
+    </UniformGrid>
+    <UniformGrid Columns="4" Margin="0,6,0,0">
+      <Button Tag="Red" Background="#FFC0392B" Foreground="White" Content="●" />
+      <Button Tag="Green" Background="#FF27AE60" Foreground="White" Content="●" />
+      <Button Tag="Yellow" Background="#FFD4AC0D" Content="●" />
+      <Button Tag="Blue" Background="#FF2E6FD8" Foreground="White" Content="●" />
+    </UniformGrid>
+    <UniformGrid Columns="4" Margin="0,6,0,0">
+      <Button Content="⏪" Tag="Rewind" ToolTip="Rewind" />
+      <Button Content="⏯" Tag="PlayPause" ToolTip="Play / pause" />
+      <Button Content="⏹" Tag="Stop" ToolTip="Stop" />
+      <Button Content="⏩" Tag="Forward" ToolTip="Forward" />
+    </UniformGrid>
+    <UniformGrid Columns="4" Margin="0,6,0,0">
+      <Button Content="Vol+" Tag="VolumeUp" />
+      <Button Content="Vol−" Tag="VolumeDown" />
+      <Button Content="Ch+" Tag="ChannelNext" />
+      <Button Content="Ch−" Tag="ChannelPrev" />
+    </UniformGrid>
+    <UniformGrid Columns="4" Margin="0,6,0,0">
+      <Button Content="Pg▲" Tag="PageUp" />
+      <Button Content="Pg▼" Tag="PageDown" />
+      <Button Content="Audio" Tag="Audio" />
+      <Button Content="Rec" Tag="Record" />
+    </UniformGrid>
+    <TextBlock Foreground="#FF909090" FontSize="11" TextWrapping="Wrap" Margin="2,8,2,0"
+               Text="Keyboard: arrows, Enter = OK, Backspace = Back, Esc = Exit, F1–F4 colour keys, F11 Menu, Alt+R play/pause, Alt+S stop, Alt+Y info, F12 developer tools." />
+  </StackPanel>
+</Window>
