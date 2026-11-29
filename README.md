@@ -16,8 +16,8 @@ Made by [IPTV OS](https://iptv-os.com).
 
 ## Status
 
-Test build (v0.1, unsigned; see [Code signing policy](#code-signing-policy)). See
-[docs/release-notes/v0.1.0.md](docs/release-notes/v0.1.0.md) for what works,
+Test build (v0.1.1, unsigned; see [Code signing policy](#code-signing-policy)). See
+[docs/release-notes/v0.1.1.md](docs/release-notes/v0.1.1.md) for what works,
 how to start it past SmartScreen and the known limits.
 
 | Area | State |
@@ -26,8 +26,8 @@ how to start it past SmartScreen and the known limits.
 | Portal page (WebView2), box API (`gSTB`, `stbEvent`, `stbStorage`, …) | v0.1 |
 | Profiles: portal URL, MAC, serial, model, resolution | v0.1 |
 | Video (libmpv) under the page, `SetViewport` / `SetPIG` | v0.1 |
-| Remote: keyboard map and on-screen remote, F12 DevTools | v0.1 |
-| Box screen only; toolbar in developer mode, full screen | next build |
+| Remote: keyboard map and on-screen remote, F12 DevTools (developer mode) | v0.1 |
+| Box screen only; toolbar in developer mode, full screen | v0.1.1 |
 | Track selection, timeshift, more model profiles | planned (Phase 2) |
 | Signed builds, Microsoft Store | planned (later) |
 
