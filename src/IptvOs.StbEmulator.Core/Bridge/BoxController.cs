@@ -1,5 +1,6 @@
 using System.Globalization;
 using IptvOs.StbEmulator.Core.Player;
+using IptvOs.StbEmulator.Core.Security;
 
 namespace IptvOs.StbEmulator.Core.Bridge;
 
@@ -8,7 +9,11 @@ public interface IMediaEngine
 {
     bool IsAvailable { get; }
 
-    void Load(PlayCommand command);
+    /// <summary>
+    /// Opens a stream. Events about it must carry <paramref name="generation"/>,
+    /// so late events of a file that was replaced can be told apart.
+    /// </summary>
+    void Load(PlayCommand command, long generation);
 
     void StopPlayback();
 
@@ -57,6 +62,9 @@ public enum EngineEventKind
 
 public sealed record EngineEvent(EngineEventKind Kind)
 {
+    /// <summary>The <c>Load</c> generation the event belongs to.</summary>
+    public long Generation { get; init; }
+
     public double Value { get; init; }
 
     public int Width { get; init; }
@@ -88,6 +96,7 @@ public sealed class BoxController
     private readonly IBoxHost _host;
     private readonly Resolution _screen;
     private readonly TimeProvider _time;
+    private readonly SourcePolicy _policy;
 
     private PlayerState _state;
     private bool _loop;
@@ -95,12 +104,14 @@ public sealed class BoxController
     private bool _sentVideo;
     private bool _sentStarted;
     private long _lastPush;
+    private long _generation;
 
-    public BoxController(IMediaEngine engine, IBoxHost host, Resolution screen, int volume = 100, TimeProvider? time = null)
+    public BoxController(IMediaEngine engine, IBoxHost host, Resolution screen, SourcePolicy policy, int volume = 100, TimeProvider? time = null)
     {
         _engine = engine;
         _host = host;
         _screen = screen;
+        _policy = policy;
         _time = time ?? TimeProvider.System;
         _state = new PlayerState { Volume = Math.Clamp(volume, 0, 100) };
     }
@@ -109,6 +120,9 @@ public sealed class BoxController
 
     /// <summary>The last URL given to <c>Play</c> (for logs and tests).</summary>
     public PlayCommand? Current { get; private set; }
+
+    /// <summary>Generation of the current <c>Play</c>; engine events of other generations are ignored.</summary>
+    public long Generation => _generation;
 
     public VideoRect VideoRect { get; private set; } = VideoRect.FullScreen;
 
@@ -129,6 +143,7 @@ public sealed class BoxController
                 break;
             case "Stop":
                 Current = null;
+                _generation++;
                 _engine.StopPlayback();
                 Update(_state with { Playing = false, Paused = false, Position = 0, Duration = 0, VideoInfo = string.Empty });
                 break;
@@ -172,6 +187,8 @@ public sealed class BoxController
                 var url = message.StringArg(0);
                 if (url.Length > 0)
                 {
+                    // The host resolves relative URLs against the page and
+                    // checks the result with SourcePolicy.IsNavigable.
                     _host.Navigate(url);
                 }
 
@@ -190,6 +207,11 @@ public sealed class BoxController
 
     public void OnEngineEvent(EngineEvent e)
     {
+        if (e.Generation != _generation)
+        {
+            return; // about a file that was stopped or replaced since
+        }
+
         switch (e.Kind)
         {
             case EngineEventKind.FileLoaded:
@@ -269,7 +291,18 @@ public sealed class BoxController
             return;
         }
 
+        _generation++;
         _sentTracks = _sentVideo = _sentStarted = false;
+        if (!_policy.IsPlayable(cmd.Url))
+        {
+            _host.Log("player", "refused to open " + cmd.Url + " (only network streams may be played)");
+            _engine.StopPlayback();
+            Current = null;
+            Update(_state with { Playing = false, Paused = false }, force: true);
+            Send(EventOpenError);
+            return;
+        }
+
         Update(_state with { Playing = true, Paused = false, Position = cmd.StartPosition, Duration = 0, VideoInfo = string.Empty }, force: true);
         if (!_engine.IsAvailable)
         {
@@ -282,7 +315,7 @@ public sealed class BoxController
 
         Current = cmd;
         _engine.SetLoop(_loop);
-        _engine.Load(cmd);
+        _engine.Load(cmd, _generation);
     }
 
     private void SetVideoRect(VideoRect rect)

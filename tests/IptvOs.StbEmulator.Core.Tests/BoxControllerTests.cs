@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IptvOs.StbEmulator.Core.Bridge;
 using IptvOs.StbEmulator.Core.Player;
+using IptvOs.StbEmulator.Core.Security;
 
 namespace IptvOs.StbEmulator.Core.Tests;
 
@@ -10,7 +11,12 @@ public class BoxControllerTests
     {
         public bool IsAvailable { get; set; } = true;
         public List<string> Calls { get; } = [];
-        public void Load(PlayCommand command) => Calls.Add("load " + command.Url + " @" + command.StartPosition);
+        public long LastGeneration { get; private set; }
+        public void Load(PlayCommand command, long generation)
+        {
+            LastGeneration = generation;
+            Calls.Add("load " + command.Url + " @" + command.StartPosition);
+        }
         public void StopPlayback() => Calls.Add("stop");
         public void SetPaused(bool paused) => Calls.Add("pause " + paused);
         public void Seek(double seconds) => Calls.Add("seek " + seconds);
@@ -45,7 +51,12 @@ public class BoxControllerTests
     private readonly FakeHost _host = new();
     private readonly BoxController _box;
 
-    public BoxControllerTests() => _box = new BoxController(_engine, _host, Resolution.Hd720);
+    private static readonly SourcePolicy Policy = new("https://portal.example/c/");
+
+    public BoxControllerTests() => _box = new BoxController(_engine, _host, Resolution.Hd720, Policy);
+
+    // An engine event about the stream the controller is playing now.
+    private EngineEvent Now(EngineEventKind kind) => new(kind) { Generation = _box.Generation };
 
     private static PageMessage Call(string method, params object[] args)
     {
@@ -67,12 +78,12 @@ public class BoxControllerTests
     public void Player_events_become_stb_event_codes_once_per_play()
     {
         _box.Handle(Call("Play", "auto http://portal.example/a.ts"));
-        _box.OnEngineEvent(new EngineEvent(EngineEventKind.FileLoaded));
-        _box.OnEngineEvent(new EngineEvent(EngineEventKind.VideoFormat) { Width = 1280, Height = 720, FrameRate = 25 });
-        _box.OnEngineEvent(new EngineEvent(EngineEventKind.PlaybackStarted));
-        _box.OnEngineEvent(new EngineEvent(EngineEventKind.PlaybackStarted)); // after a seek
-        _box.OnEngineEvent(new EngineEvent(EngineEventKind.EndOfFile));
-        _box.OnEngineEvent(new EngineEvent(EngineEventKind.EndOfFile)); // nothing playing any more
+        _box.OnEngineEvent(Now(EngineEventKind.FileLoaded));
+        _box.OnEngineEvent(Now(EngineEventKind.VideoFormat) with { Width = 1280, Height = 720, FrameRate = 25 });
+        _box.OnEngineEvent(Now(EngineEventKind.PlaybackStarted));
+        _box.OnEngineEvent(Now(EngineEventKind.PlaybackStarted)); // after a seek
+        _box.OnEngineEvent(Now(EngineEventKind.EndOfFile));
+        _box.OnEngineEvent(Now(EngineEventKind.EndOfFile)); // nothing playing any more
 
         Assert.Equal([2, 7, 4, 1], _host.Events);
         Assert.Equal("{frameRate:25000,pictureWidth:1280,pictureHeight:720,hPAR:1,vPAR:1}", _box.State.VideoInfo);
@@ -83,7 +94,7 @@ public class BoxControllerTests
     public void Open_error_is_event_5()
     {
         _box.Handle(Call("Play", "ffmpeg http://portal.example/missing.ts"));
-        _box.OnEngineEvent(new EngineEvent(EngineEventKind.Error) { Text = "404" });
+        _box.OnEngineEvent(Now(EngineEventKind.Error) with { Text = "404" });
 
         Assert.Equal([5], _host.Events);
         Assert.False(_box.State.Playing);
@@ -113,7 +124,7 @@ public class BoxControllerTests
     {
         _box.Handle(Call("Play", "ffmpeg http://portal.example/a.ts"));
         _box.Handle(Call("Stop"));
-        _box.OnEngineEvent(new EngineEvent(EngineEventKind.EndOfFile));
+        _box.OnEngineEvent(Now(EngineEventKind.EndOfFile));
 
         Assert.Empty(_host.Events);
         Assert.Contains("stop", _engine.Calls);
@@ -174,18 +185,71 @@ public class BoxControllerTests
     {
         var time = new ManualTime();
         var host = new FakeHost();
-        var box = new BoxController(_engine, host, Resolution.Hd720, time: time);
+        var box = new BoxController(_engine, host, Resolution.Hd720, Policy, time: time);
         box.Handle(Call("Play", "ffmpeg http://portal.example/a.ts"));
         var before = host.Sent.Count;
 
-        box.OnEngineEvent(new EngineEvent(EngineEventKind.Position) { Value = 1 });
-        box.OnEngineEvent(new EngineEvent(EngineEventKind.Position) { Value = 1.1 });
+        box.OnEngineEvent(new EngineEvent(EngineEventKind.Position) { Value = 1, Generation = box.Generation });
+        box.OnEngineEvent(new EngineEvent(EngineEventKind.Position) { Value = 1.1, Generation = box.Generation });
         time.Advance(TimeSpan.FromMilliseconds(300));
-        box.OnEngineEvent(new EngineEvent(EngineEventKind.Position) { Value = 1.4 });
+        box.OnEngineEvent(new EngineEvent(EngineEventKind.Position) { Value = 1.4, Generation = box.Generation });
 
         Assert.Equal(1, host.Sent.Count - before);
         Assert.Equal(1.4, host.LastState.GetProperty("position").GetDouble());
         Assert.Equal(1.4, box.State.Position);
+    }
+
+    [Theory]
+    [InlineData(@"ffmpeg \\host\share\a.ts")]
+    [InlineData("ffmpeg file:///C:/Windows/win.ini")]
+    [InlineData("auto av://dshow:video=cam")]
+    [InlineData("auto av://lavfi:testsrc")]
+    [InlineData("auto edl://a.ts")]
+    [InlineData("mpegts /media/1.mpg")]
+    public void Refuses_non_network_streams(string play)
+    {
+        _box.Handle(Call("Play", play));
+
+        Assert.Equal([5], _host.Events);
+        Assert.DoesNotContain(_engine.Calls, c => c.StartsWith("load", StringComparison.Ordinal));
+        Assert.False(_box.State.Playing);
+    }
+
+    [Fact]
+    public void Test_mode_allows_generated_streams()
+    {
+        var box = new BoxController(_engine, _host, Resolution.Hd720, new SourcePolicy("https://fixture.example/", allowLocalSources: true));
+
+        box.Handle(Call("Play", "auto av://lavfi:testsrc"));
+
+        Assert.Contains("load av://lavfi:testsrc @0", _engine.Calls);
+    }
+
+    [Fact]
+    public void Late_events_of_a_replaced_stream_are_ignored()
+    {
+        _box.Handle(Call("Play", "ffmpeg http://portal.example/a.ts"));
+        var first = _box.Generation;
+        _box.Handle(Call("Play", "ffmpeg http://portal.example/b.ts"));
+
+        _box.OnEngineEvent(new EngineEvent(EngineEventKind.EndOfFile) { Generation = first });
+        _box.OnEngineEvent(Now(EngineEventKind.PlaybackStarted));
+
+        Assert.Equal([4], _host.Events);
+        Assert.True(_box.State.Playing);
+        Assert.Equal(_box.Generation, _engine.LastGeneration);
+    }
+
+    [Fact]
+    public void Events_after_stop_are_ignored()
+    {
+        _box.Handle(Call("Play", "ffmpeg http://portal.example/a.ts"));
+        var generation = _box.Generation;
+        _box.Handle(Call("Stop"));
+
+        _box.OnEngineEvent(new EngineEvent(EngineEventKind.PlaybackStarted) { Generation = generation });
+
+        Assert.Empty(_host.Events);
     }
 
     private sealed class ManualTime : TimeProvider
