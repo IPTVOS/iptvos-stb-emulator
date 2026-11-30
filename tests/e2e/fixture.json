@@ -39,6 +39,7 @@
     { "label": "volume and mute round-trip", "assert": "(gSTB.SetVolume(40), gSTB.GetVolume() === 40) && (gSTB.SetMute(1), gSTB.GetMute() === 1)" },
     { "label": "a missing stream is stbEvent 5", "run": "__events.length = 0; gSTB.Play('ffmpeg http://127.0.0.1:9/missing.ts'); true" },
     { "label": "open error reported", "waitFor": "__events.indexOf(5) >= 0", "timeoutSeconds": 40 },
-    { "label": "stop", "run": "gSTB.Stop(); true" }
+    { "label": "stop", "run": "gSTB.Stop(); true" },
+    { "label": "the settings window opens and shows every page", "settingsWindow": "settings", "timeoutSeconds": 20 }
   ]
 }

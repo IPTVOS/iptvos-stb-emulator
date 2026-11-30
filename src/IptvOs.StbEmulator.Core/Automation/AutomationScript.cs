@@ -30,6 +30,12 @@ public enum StepKind
     /// <c>false</c>, that something does). Reads styles, keeps no picture.
     /// </summary>
     VideoVisible,
+
+    /// <summary>
+    /// Open the settings window, show each page and close it again without
+    /// saving; fixture runs keep a picture of every page.
+    /// </summary>
+    SettingsWindow,
 }
 
 public sealed record AutomationStep(StepKind Kind, string Label)
@@ -122,13 +128,11 @@ public sealed record AutomationScript(string Name, double TimeoutSeconds, IReadO
         }
         else if (s.TryGetProperty("screenshot", out var sc))
         {
-            var name = sc.GetString() ?? string.Empty;
-            if (name.Length == 0 || name.Any(c => !(char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_')))
-            {
-                throw new FormatException($"Step {index}: screenshot names use letters, digits, '-' and '_'.");
-            }
-
-            step = new AutomationStep(StepKind.Screenshot, label) { Name = name };
+            step = new AutomationStep(StepKind.Screenshot, label) { Name = PictureName(sc, index) };
+        }
+        else if (s.TryGetProperty("settingsWindow", out var sw))
+        {
+            step = new AutomationStep(StepKind.SettingsWindow, label) { Name = PictureName(sw, index) };
         }
         else if (s.TryGetProperty("sleep", out var sl))
         {
@@ -145,7 +149,7 @@ public sealed record AutomationScript(string Name, double TimeoutSeconds, IReadO
         }
         else
         {
-            throw new FormatException($"Step {index}: no known action (waitFor, key, waitPlayback, assert, run, screenshot, sleep, videoVisible).");
+            throw new FormatException($"Step {index}: no known action (waitFor, key, waitPlayback, assert, run, screenshot, sleep, videoVisible, settingsWindow).");
         }
 
         if (step.Kind is StepKind.WaitFor or StepKind.Assert or StepKind.Run && step.Expression.Length == 0)
@@ -166,6 +170,17 @@ public sealed record AutomationScript(string Name, double TimeoutSeconds, IReadO
             WarnOnly = s.TryGetProperty("warnOnly", out var wo) && wo.ValueKind == JsonValueKind.True,
             Retry = retry,
         };
+    }
+
+    private static string PictureName(JsonElement value, int index)
+    {
+        var name = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+        if (name.Length == 0 || name.Any(c => !(char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_')))
+        {
+            throw new FormatException($"Step {index}: picture names use letters, digits, '-' and '_'.");
+        }
+
+        return name;
     }
 
     private static StepRetry ParseRetry(JsonElement re, StepKind kind, int index)

@@ -43,6 +43,11 @@ $arguments = @(
     '--outputDir', $OutputDir
 ) + $ExtraArgs
 
+# The app icon (the IPTV OS mark) for Setup.exe; the app build writes it (see WriteBrandIcon).
+$icon = Join-Path $PSScriptRoot '..\src\IptvOs.StbEmulator.App\obj\brand\app.ico'
+if (Test-Path $icon) { $arguments += @('--icon', (Resolve-Path $icon).Path) }
+else { Write-Warning "app icon $icon not found; Setup.exe gets Velopack's default icon" }
+
 dotnet vpk @arguments
 if ($LASTEXITCODE -ne 0) { throw "vpk pack failed (exit code $LASTEXITCODE)" }
 

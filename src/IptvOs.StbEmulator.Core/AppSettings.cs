@@ -14,6 +14,9 @@ public sealed record AppSettings
     /// <summary>Also offer pre-releases (betas, release candidates).</summary>
     public bool IncludePreReleases { get; init; }
 
+    /// <summary>Open the window in full screen, like a TV.</summary>
+    public bool StartFullScreen { get; init; }
+
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,

@@ -33,24 +33,25 @@ provider; their privacy policies apply.
 **To GitHub, to look for updates (installed copies only).** A copy installed
 with `IptvOsStbEmulator-win-Setup.exe` asks GitHub for the list of releases of
 <https://github.com/k1meister/iptvos-stb-emulator> when it starts and when you
-choose **Check for updates** in the title bar menu (right-click the title
-bar). If there is a newer release, it downloads the update package from
-GitHub's download servers. These are plain HTTPS requests to
+choose **Check for updates** in Settings → Updates or in the title bar menu
+(right-click the title bar). If there is a newer release, it downloads the
+update package from GitHub's download servers. These are plain HTTPS requests to
 `api.github.com` and GitHub's file servers, without an account or token;
 like any web request they show GitHub your IP address. No profile data
 (portal URL, MAC, serial), no usage data and no identifier is sent.
 GitHub's handling of these requests is described in the
 [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
-**Check for updates on start** in the same menu turns the automatic check
-off. The portable zip, the plain zip from CI and automation runs
-(`--automation`) never check for updates.
+**Check for updates when the app starts** in Settings → Updates turns the
+automatic check off. The portable zip, the plain zip from CI and automation
+runs (`--automation`) never check for updates.
 
 **Nothing else.** The app has no telemetry, no analytics, no crash reporting
 and no accounts. It sends no data to IPTV OS or to the developers of this
 project.
 
-The **Made with IPTV OS** link in the window opens <https://iptv-os.com> in
-your default browser, and only when you click it.
+The **Made with IPTV OS** link in the window and the links in Settings →
+About and Updates (iptv-os.com, this project on GitHub) open in your default
+browser, and only when you click them.
 
 ## What is stored on your PC
 
@@ -61,7 +62,7 @@ Everything stays in your Windows user profile. Settings are in
 | Path | Contents |
 |---|---|
 | `profiles.json` | your profiles: name, portal URL, MAC, serial, model, resolution, language, time zone, user agent |
-| `settings.json` | whether to check for updates on start, and whether to include pre-releases |
+| `settings.json` | whether to check for updates on start, whether to include pre-releases, whether to start in full screen |
 
 Browser data and logs are in `%LOCALAPPDATA%\IPTV OS\STB Emulator`:
 

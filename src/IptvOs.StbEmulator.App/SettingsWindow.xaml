@@ -1,61 +1,315 @@
 <Window x:Class="IptvOs.StbEmulator.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Box settings" Width="620" SizeToContent="Height"
-        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <Grid Margin="16">
+        Title="Settings – IPTV OS STB Emulator" Width="1000" Height="700" MinWidth="860" MinHeight="560"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="#FF0B0F17" Foreground="#FFE6EAF2"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14"
+        UseLayoutRounding="True">
+  <Window.Resources>
+    <ResourceDictionary Source="Themes/Settings.xaml" />
+  </Window.Resources>
+  <!--
+    Settings in the style of the Windows Settings app: navigation on the left,
+    one page at a time on the right. Box profiles (portal, MAC, model, …) are
+    edited in memory and saved together with "Save and open"; the update
+    buttons act at once. See SettingsWindow.xaml.cs.
+  -->
+  <Grid Background="{StaticResource WindowBrush}">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="130" />
+      <ColumnDefinition Width="264" />
       <ColumnDefinition Width="*" />
-      <ColumnDefinition Width="Auto" />
     </Grid.ColumnDefinitions>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-    </Grid.RowDefinitions>
 
-    <TextBlock Grid.Row="0" Text="Profile name" VerticalAlignment="Center" />
-    <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" x:Name="NameBox" Margin="0,4" />
+    <!-- Navigation -->
+    <DockPanel Background="{StaticResource NavBrush}">
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,22,16,22">
+        <Image Source="{StaticResource BrandMarkWhite}" Width="40" Height="40" />
+        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="IPTV OS" FontSize="18" FontWeight="Bold" />
+          <TextBlock Text="STB Emulator" FontSize="12" Foreground="{StaticResource SubtleTextBrush}" />
+        </StackPanel>
+      </StackPanel>
+      <TextBlock x:Name="NavVersion" DockPanel.Dock="Bottom" Margin="22,0,16,16" Style="{StaticResource Hint}" />
+      <StackPanel x:Name="Nav">
+        <RadioButton x:Name="NavProfiles" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE77B;" Content="Profiles" Checked="OnNav" />
+        <RadioButton x:Name="NavPortal" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE774;" Content="Portal" Checked="OnNav" />
+        <RadioButton x:Name="NavDevice" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE7F4;" Content="Device" Checked="OnNav" />
+        <RadioButton x:Name="NavVideo" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE714;" Content="Video and screen" Checked="OnNav" />
+        <RadioButton x:Name="NavRemote" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE765;" Content="Remote control" Checked="OnNav" />
+        <RadioButton x:Name="NavUpdates" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE895;" Content="Updates" Checked="OnNav" />
+        <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" GroupName="Nav" Tag="&#xE946;" Content="About" Checked="OnNav" />
+      </StackPanel>
+    </DockPanel>
 
-    <TextBlock Grid.Row="1" Text="Portal URL" VerticalAlignment="Center" />
-    <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" x:Name="PortalBox" Margin="0,4" ToolTip="The address your provider gave you, e.g. https://portal.example/c/" />
+    <!-- Page -->
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
 
-    <TextBlock Grid.Row="2" Text="MAC address" VerticalAlignment="Center" />
-    <TextBox Grid.Row="2" Grid.Column="1" x:Name="MacBox" Margin="0,4" FontFamily="Consolas" />
-    <Button Grid.Row="2" Grid.Column="2" Content="New random" Margin="6,4,0,4" Padding="8,0" Click="OnRandomMac" />
+      <StackPanel Margin="36,26,36,12">
+        <TextBlock x:Name="PageTitle" Style="{StaticResource PageTitle}" />
+        <TextBlock x:Name="PageSubtitle" Style="{StaticResource Hint}" FontSize="13" Margin="0,4,0,0" />
+      </StackPanel>
 
-    <TextBlock Grid.Row="3" Text="Serial number" VerticalAlignment="Center" />
-    <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" x:Name="SerialBox" Margin="0,4" FontFamily="Consolas" ToolTip="Leave empty to derive one from the MAC address" />
+      <ScrollViewer x:Name="PageScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="36,4,30,16" Focusable="False">
+        <Grid>
+          <!-- Profiles -->
+          <StackPanel x:Name="PageProfiles">
+            <ListBox x:Name="ProfileList" Style="{StaticResource ProfileList}" SelectionChanged="OnProfileSelected">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel>
+                    <Border DockPanel.Dock="Right" CornerRadius="4" Padding="8,2" VerticalAlignment="Center"
+                            Background="{StaticResource InputBrush}" Visibility="{Binding OpenNowVisibility}">
+                      <TextBlock Text="Open now" FontSize="12" Foreground="{StaticResource OkBrush}" />
+                    </Border>
+                    <Image DockPanel.Dock="Left" Source="{StaticResource BrandMarkWhite}" Width="28" Height="28" Margin="0,0,14,0" VerticalAlignment="Center" />
+                    <StackPanel>
+                      <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Detail}" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    </StackPanel>
+                  </DockPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <WrapPanel Margin="0,6,0,0">
+              <Button Content="New profile" Click="OnNewProfile" Margin="0,0,8,8" />
+              <Button Content="Duplicate" Click="OnDuplicateProfile" Margin="0,0,8,8" />
+              <Button x:Name="DeleteButton" Content="Delete" Click="OnDeleteProfile" Margin="0,0,8,8" />
+            </WrapPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
+                       Text="Each profile is one box: its portal, MAC address, model and screen. Pick one, check its Portal and Device pages, and choose Save and open to switch to it. Each profile keeps its own portal data (cookies, storage)." />
+          </StackPanel>
 
-    <TextBlock Grid.Row="4" Text="Model" VerticalAlignment="Center" />
-    <ComboBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" x:Name="ModelBox" Margin="0,4" />
+          <!-- Portal -->
+          <StackPanel x:Name="PagePortal" Visibility="Collapsed">
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Profile name" Style="{StaticResource Label}" />
+                <TextBox x:Name="NameBox" Margin="0,8,0,0" Tag="e.g. Living room" TextChanged="OnProfileFieldChanged" />
+                <TextBlock Style="{StaticResource Hint}" Text="Shown in the window title and in the profile list." />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Portal URL" Style="{StaticResource Label}" />
+                <TextBox x:Name="PortalBox" Margin="0,8,0,0" Tag="http://portal.example/c/" TextChanged="OnProfileFieldChanged" />
+                <TextBlock Style="{StaticResource Hint}"
+                           Text="The address your provider gave you for MAG boxes, usually ending in /c/. It stays on this computer and is hidden in the log." />
+              </StackPanel>
+            </Border>
+          </StackPanel>
 
-    <TextBlock Grid.Row="5" Text="Resolution" VerticalAlignment="Center" />
-    <ComboBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" x:Name="ResolutionBox" Margin="0,4" IsEditable="True" ToolTip="Empty: the model's default" />
+          <!-- Device -->
+          <StackPanel x:Name="PageDevice" Visibility="Collapsed">
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Model" Style="{StaticResource Label}" />
+                <ComboBox x:Name="ModelBox" Margin="0,8,0,0" SelectionChanged="OnModelChanged" />
+                <TextBlock Style="{StaticResource Hint}" Text="The box the portal sees: model name, firmware strings and the browser user agent." />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="MAC address" Style="{StaticResource Label}" />
+                <DockPanel Margin="0,8,0,0">
+                  <Button DockPanel.Dock="Right" Content="Copy" Click="OnCopyMac" Margin="8,0,0,0" />
+                  <Button DockPanel.Dock="Right" Content="New random" Click="OnRandomMac" Margin="8,0,0,0" />
+                  <TextBox x:Name="MacBox" FontFamily="Consolas" Tag="00:1A:79:00:00:00" TextChanged="OnProfileFieldChanged" />
+                </DockPanel>
+                <TextBlock Style="{StaticResource Hint}"
+                           Text="Use the MAC your provider registered for this line. New random keeps the 00:1A:79 prefix most portals expect." />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Serial number" Style="{StaticResource Label}" />
+                <TextBox x:Name="SerialBox" Margin="0,8,0,0" FontFamily="Consolas" TextChanged="OnProfileFieldChanged" />
+                <TextBlock Style="{StaticResource Hint}" Text="Leave empty to use one made from the MAC address (shown in grey). The device ID is made from the MAC and the serial number." />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="16" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                  <TextBlock Text="Language" Style="{StaticResource Label}" />
+                  <ComboBox x:Name="LanguageBox" Margin="0,8,0,0" IsEditable="True" />
+                  <TextBlock Style="{StaticResource Hint}" Text="Sent to the portal as stb_lang." />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Time zone" Style="{StaticResource Label}" />
+                  <DockPanel Margin="0,8,0,0">
+                    <Button DockPanel.Dock="Right" Content="This PC" Click="OnLocalTimeZone" Margin="8,0,0,0" ToolTip="Use this computer's time zone" />
+                    <ComboBox x:Name="TimeZoneBox" IsEditable="True" />
+                  </DockPanel>
+                  <TextBlock Style="{StaticResource Hint}" Text="IANA name, e.g. Europe/Berlin." />
+                </StackPanel>
+              </Grid>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="User agent" Style="{StaticResource Label}" />
+                <TextBox x:Name="UserAgentBox" Margin="0,8,0,0" FontSize="12" FontFamily="Consolas" TextChanged="OnProfileFieldChanged" />
+                <TextBlock Style="{StaticResource Hint}" Text="Leave empty to send the model's user agent (shown in grey). Change it only if your provider asks you to." />
+              </StackPanel>
+            </Border>
+          </StackPanel>
 
-    <TextBlock Grid.Row="6" Text="Language" VerticalAlignment="Center" />
-    <TextBox Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" x:Name="LanguageBox" Margin="0,4" MaxLength="2" />
+          <!-- Video and screen -->
+          <StackPanel x:Name="PageVideo" Visibility="Collapsed">
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Screen resolution" Style="{StaticResource Label}" />
+                <ComboBox x:Name="ResolutionBox" Margin="0,8,0,0" />
+                <TextBlock Style="{StaticResource Hint}" Text="The size of the box screen the portal is laid out for. The window scales it to fit." />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <CheckBox x:Name="FullScreenToggle" Style="{StaticResource Toggle}">
+                <StackPanel>
+                  <TextBlock Text="Start in full screen" />
+                  <TextBlock Style="{StaticResource Hint}" Text="Like a TV. Ctrl+Shift+F switches full screen on and off at any time. Applies to all profiles." />
+                </StackPanel>
+              </CheckBox>
+            </Border>
+          </StackPanel>
 
-    <TextBlock Grid.Row="7" Text="Time zone" VerticalAlignment="Center" />
-    <TextBox Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TimeZoneBox" Margin="0,4" ToolTip="IANA name, e.g. Europe/Berlin" />
+          <!-- Remote control -->
+          <StackPanel x:Name="PageRemote" Visibility="Collapsed">
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Window" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                <ItemsControl x:Name="WindowKeys">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,3">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="200" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource KeyCap}">
+                          <TextBlock Text="{Binding Keys}" FontSize="12" FontFamily="Consolas" />
+                        </Border>
+                        <TextBlock Grid.Column="1" Text="{Binding Action}" Style="{StaticResource Label}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="The same commands are in the title bar menu: right-click the title bar." />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="The keyboard is the remote" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                <ItemsControl x:Name="RemoteKeysList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,3">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="200" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource KeyCap}">
+                          <TextBlock Text="{Binding Keys}" FontSize="12" FontFamily="Consolas" />
+                        </Border>
+                        <TextBlock Grid.Column="1" Text="{Binding Action}" Style="{StaticResource Label}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </StackPanel>
 
-    <TextBlock Grid.Row="8" Text="User agent" VerticalAlignment="Center" />
-    <TextBox Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="2" x:Name="UserAgentBox" Margin="0,4" ToolTip="Leave empty to use the model's user agent" />
+          <!-- Updates -->
+          <StackPanel x:Name="PageUpdates" Visibility="Collapsed">
+            <Border Style="{StaticResource Card}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="OnCheckForUpdates" Margin="8,0,0,0" />
+                  <Button x:Name="RestartButton" Content="Restart and update" Style="{StaticResource PrimaryButton}" Click="OnRestartToUpdate"
+                          Margin="8,0,0,0" Visibility="Collapsed" />
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Left" Text="&#xE895;" FontFamily="{StaticResource IconFont}" FontSize="28"
+                           Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="UpdateHeadline" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock x:Name="UpdateDetail" Style="{StaticResource Hint}" FontSize="13" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <CheckBox x:Name="CheckOnStartToggle" Style="{StaticResource Toggle}">
+                  <StackPanel>
+                    <TextBlock Text="Check for updates when the app starts" />
+                    <TextBlock Style="{StaticResource Hint}" Text="A new version downloads in the background; you choose when to restart." />
+                  </StackPanel>
+                </CheckBox>
+                <Border Height="1" Background="{StaticResource CardBorderBrush}" Margin="0,14" />
+                <CheckBox x:Name="PreReleaseToggle" Style="{StaticResource Toggle}">
+                  <StackPanel>
+                    <TextBlock Text="Get pre-releases" />
+                    <TextBlock Style="{StaticResource Hint}" Text="Test versions (beta) before the stable release. A pre-release copy gets them anyway." />
+                  </StackPanel>
+                </CheckBox>
+              </StackPanel>
+            </Border>
+            <WrapPanel Margin="2,4,0,0">
+              <Button Style="{StaticResource LinkButton}" Content="Release notes" Click="OnReleases" Margin="0,0,24,0" />
+              <Button x:Name="DownloadLink" Style="{StaticResource LinkButton}" Content="Download the installer" Click="OnReleases" />
+            </WrapPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="2,12,0,0"
+                       Text="Updates come from the GitHub releases of this project. The check sends nothing about you or your portal." />
+          </StackPanel>
 
-    <TextBlock Grid.Row="9" Grid.ColumnSpan="3" x:Name="ErrorText" Foreground="#FFC0392B" TextWrapping="Wrap" Margin="0,8,0,0" />
+          <!-- About -->
+          <StackPanel x:Name="PageAbout" Visibility="Collapsed">
+            <Border Style="{StaticResource Card}" Padding="24,22">
+              <DockPanel>
+                <Image DockPanel.Dock="Left" Source="{StaticResource BrandMarkWhite}" Width="72" Height="72" VerticalAlignment="Top" Margin="0,0,20,0" />
+                <StackPanel>
+                  <TextBlock x:Name="AboutName" FontSize="20" FontWeight="SemiBold" />
+                  <TextBlock x:Name="AboutVersion" Style="{StaticResource Hint}" FontSize="13" />
+                  <TextBlock x:Name="AboutTagline" Margin="0,10,0,0" TextWrapping="Wrap" />
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Free and open source under the MIT licence. Made by IPTV OS." />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <WrapPanel>
+                <Button Style="{StaticResource LinkButton}" Content="iptv-os.com" Click="OnWebsite" Margin="0,4,24,4" />
+                <Button Style="{StaticResource LinkButton}" Content="Source code" Click="OnSourceCode" Margin="0,4,24,4" />
+                <Button Style="{StaticResource LinkButton}" Content="Licence" Click="OnLicence" Margin="0,4,24,4" />
+                <Button Style="{StaticResource LinkButton}" Content="Privacy" Click="OnPrivacy" Margin="0,4,24,4" />
+                <Button Style="{StaticResource LinkButton}" Content="Third-party notices" Click="OnNotices" Margin="0,4,24,4" />
+                <Button Style="{StaticResource LinkButton}" Content="Report a problem" Click="OnIssues" Margin="0,4,24,4" />
+              </WrapPanel>
+            </Border>
+            <TextBlock x:Name="AboutDisclaimer" Style="{StaticResource Hint}" Margin="2,4,0,0" />
+            <TextBlock Style="{StaticResource Hint}" Margin="2,4,0,0" Text="The IPTV OS name and logo are not covered by the MIT licence." />
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
 
-    <StackPanel Grid.Row="10" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-      <Button Content="Save and open" IsDefault="True" Padding="14,3" Margin="0,0,8,0" Click="OnSave" />
-      <Button Content="Cancel" IsCancel="True" Padding="14,3" />
-    </StackPanel>
+      <!-- Footer -->
+      <Border Grid.Row="2" Background="{StaticResource NavBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="36,12">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="Cancel" IsCancel="True" Margin="8,0,0,0" MinWidth="96" />
+            <Button x:Name="SaveButton" Content="Save and open" IsDefault="True" Style="{StaticResource PrimaryButton}" Click="OnSave" Margin="8,0,0,0" MinWidth="140" />
+          </StackPanel>
+          <TextBlock x:Name="ErrorText" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="13" />
+        </DockPanel>
+      </Border>
+    </Grid>
   </Grid>
 </Window>
