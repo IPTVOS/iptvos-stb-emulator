@@ -22,4 +22,12 @@ public class ProductInfoTests
         Assert.Equal(Uri.UriSchemeHttps, ProductInfo.Website.Scheme);
         Assert.Equal(Uri.UriSchemeHttps, ProductInfo.SourceCode.Scheme);
     }
+
+    [Fact]
+    public void Source_code_and_updates_come_from_the_IPTVOS_organization()
+    {
+        // The update check (Velopack's GitHub source) and every link in the app use this
+        // address; the old k1meister address only redirects (IPT-595, IPT-603).
+        Assert.Equal("https://github.com/IPTVOS/iptvos-stb-emulator", ProductInfo.SourceCode.AbsoluteUri);
+    }
 }
