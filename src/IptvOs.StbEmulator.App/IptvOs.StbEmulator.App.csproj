@@ -15,7 +15,21 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Program.Main runs Velopack's install/update hooks before WPF starts. -->
     <StartupObject>IptvOs.StbEmulator.App.Program</StartupObject>
+    <!-- The IPTV OS mark, written by WriteBrandIcon before the build (no binary file in the repository).
+         Windows without an Icon of their own show this one too. -->
+    <ApplicationIcon>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)brand\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <UsingTask TaskName="WriteBrandIcon" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)..\..\build\BrandIcon.cs" />
+    </Task>
+  </UsingTask>
+
+  <Target Name="WriteBrandIcon" BeforeTargets="PrepareForBuild"
+          Inputs="$(MSBuildThisFileDirectory)..\..\build\BrandIcon.cs" Outputs="$(ApplicationIcon)">
+    <WriteBrandIcon OutputFile="$(ApplicationIcon)" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
