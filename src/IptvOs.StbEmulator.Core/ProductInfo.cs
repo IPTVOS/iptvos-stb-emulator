@@ -11,5 +11,5 @@ public static class ProductInfo
 
     public static readonly Uri Website = new("https://iptv-os.com");
 
-    public static readonly Uri SourceCode = new("https://github.com/k1meister/iptvos-stb-emulator");
+    public static readonly Uri SourceCode = new("https://github.com/IPTVOS/iptvos-stb-emulator");
 }

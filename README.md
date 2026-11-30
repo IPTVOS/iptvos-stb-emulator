@@ -35,7 +35,7 @@ SmartScreen and the known limits.
 
 ## Install
 
-Download from [Releases](https://github.com/k1meister/iptvos-stb-emulator/releases):
+Download from [Releases](https://github.com/IPTVOS/iptvos-stb-emulator/releases):
 
 - **`IptvOsStbEmulator-win-Setup.exe`** (recommended). Installs for your
   Windows user only, into `%LOCALAPPDATA%\IptvOsStbEmulator`, with no
@@ -220,9 +220,10 @@ Signing is being set up; the builds published so far are unsigned.
   only shipped inside our package. `Update.exe` and the Setup.exe stub are
   Velopack's (MIT); whether the installer is signed is decided when signing
   is set up.
-- **Committers and reviewers:** the repository owner
-  [k1meister](https://github.com/k1meister) and collaborators with write access
-  to [this repository](https://github.com/k1meister/iptvos-stb-emulator). Some
+- **Committers and reviewers:** the project owner
+  [k1meister](https://github.com/k1meister), owner of the
+  [IPTVOS](https://github.com/IPTVOS) organization, and collaborators with write access
+  to [this repository](https://github.com/IPTVOS/iptvos-stb-emulator). Some
   changes are prepared by coding agents run by the owner. Every change reaches
   `main` through a pull request that is reviewed before it is merged; changes
   from others come as pull requests from forks.

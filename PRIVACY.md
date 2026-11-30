@@ -32,7 +32,7 @@ provider; their privacy policies apply.
 
 **To GitHub, to look for updates (installed copies only).** A copy installed
 with `IptvOsStbEmulator-win-Setup.exe` asks GitHub for the list of releases of
-<https://github.com/k1meister/iptvos-stb-emulator> when it starts and when you
+<https://github.com/IPTVOS/iptvos-stb-emulator> when it starts and when you
 choose **Check for updates** in Settings → Updates or in the title bar menu
 (right-click the title bar). If there is a newer release, it downloads the
 update package from GitHub's download servers. These are plain HTTPS requests to
@@ -95,4 +95,4 @@ Other components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 ## Contact
 
 Questions about this policy: open an issue at
-<https://github.com/k1meister/iptvos-stb-emulator/issues>.
+<https://github.com/IPTVOS/iptvos-stb-emulator/issues>.
