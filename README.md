@@ -1,37 +1,53 @@
-# IPTV OS STB Emulator
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/IPTVOS/.github/main/assets/banners/iptvos-stb-emulator-dark.svg">
+  <img alt="IPTVOS STB Emulator: a free, MAG-compatible set-top box emulator for Windows." src="https://raw.githubusercontent.com/IPTVOS/.github/main/assets/banners/iptvos-stb-emulator-light.svg" width="100%">
+</picture>
 
-A free, open-source, **MAG-compatible** set-top box emulator for Windows.
+<p align="center">
+  <a href="https://github.com/IPTVOS/iptvos-stb-emulator/releases"><img alt="Release" src="https://img.shields.io/github/v/release/IPTVOS/iptvos-stb-emulator?include_prereleases&style=flat-square&labelColor=0b1220&color=34d399&label=release"></a>
+  <a href="https://github.com/IPTVOS/iptvos-stb-emulator/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/IPTVOS/iptvos-stb-emulator/ci.yml?branch=main&style=flat-square&labelColor=0b1220&label=CI"></a>
+  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/IPTVOS/iptvos-stb-emulator?style=flat-square&labelColor=0b1220&color=34d399&label=licence"></a>
+  <a href="https://iptv-os.com"><img alt="Website" src="https://img.shields.io/badge/website-iptv--os.com-34d399?style=flat-square&labelColor=0b1220"></a>
+</p>
 
-It opens a Stalker/MAG-style IPTV portal the way a set-top box does: the portal
-page runs in an embedded browser, it gets the JavaScript API a box provides
-(`gSTB`, `stbStorage`, `stbEvent`, remote-control key codes), and video plays in
-a layer underneath the page.
+<p align="center"><b>A free, open-source, MAG-compatible set-top box emulator for Windows. Not affiliated with Infomir.</b></p>
 
-Made by [IPTV OS](https://iptv-os.com).
+<p align="center">
+  <a href="https://github.com/IPTVOS/iptvos-stb-emulator/releases">Download</a> ·
+  <a href="docs/release-notes">Release notes</a> ·
+  <a href="PRIVACY.md">Privacy</a> ·
+  <a href="https://iptv-os.com">IPTV OS</a>
+</p>
 
 > **Not affiliated with Infomir.** "MAG" is a trademark of Infomir. This project
 > is an independent, clean-room implementation written from Infomir's public
 > API documentation and observed portal behaviour. It contains no Infomir
 > firmware, portal files or images.
 
-## Status
+It opens a Stalker/MAG-style IPTV portal the way a set-top box does: the portal
+page runs in an embedded browser, it gets the JavaScript API a box provides
+(`gSTB`, `stbStorage`, `stbEvent`, remote-control key codes), and video plays in
+a layer underneath the page.
 
-Test builds, unsigned (see [Code signing policy](#code-signing-policy)). See
-[docs/release-notes](docs/release-notes) for what works, how to start it past
-SmartScreen and the known limits.
+## Features
 
-| Area | State |
-|---|---|
-| Solution, CI, licence | in place |
-| Portal page (WebView2), box API (`gSTB`, `stbEvent`, `stbStorage`, …) | v0.1 |
-| Profiles: portal URL, MAC, serial, model, resolution | v0.1 |
-| Video (libmpv) under the page, `SetViewport` / `SetPIG` | v0.1 |
-| Remote: keyboard map and on-screen remote, F12 DevTools (developer mode) | v0.1 |
-| Box screen only; toolbar in developer mode, full screen | v0.1.1 |
-| Installer (Setup.exe), updates from GitHub Releases | v0.2 |
-| Settings window: several profiles, device (MAG) settings, updates, app icon | v0.2 |
-| Track selection, timeshift, more model profiles | planned (Phase 2) |
-| Signed builds, Microsoft Store | planned (later) |
+- **The portal as on a box**: the portal page runs in WebView2 and gets the
+  box API (`gSTB`, `stbEvent`, `stbStorage`, …).
+- **Video under the page**: libmpv plays the stream in a layer underneath,
+  with `SetViewport` and `SetPIG`.
+- **Several profiles**: each box with its own portal URL, MAC address, serial
+  number, model, resolution and portal data.
+- **Remote control**: a keyboard map you can change, and an on-screen remote.
+- **Installer that updates itself**: Setup.exe installs per user without an
+  administrator prompt and updates from GitHub Releases; a portable zip is
+  there too.
+- **Developer mode**: a toolbar with a status line and F12 developer tools.
+- **No telemetry**: nothing about you or your portal is sent to IPTV OS.
+
+**Status.** Test builds, unsigned (see [Code signing policy](#code-signing-policy)).
+See [docs/release-notes](docs/release-notes) for what works, how to start it
+past SmartScreen and the known limits. Planned: track selection, timeshift and
+more model profiles (Phase 2); signed builds and the Microsoft Store (later).
 
 ## Install
 
@@ -113,6 +129,16 @@ menu (right-click the title bar) and on these keys:
 Build artefacts from CI are self-contained: no separate .NET install is needed
 to run them. They are **unsigned**; Windows SmartScreen may warn on first start
 ("More info" → "Run anyway").
+
+## Documentation
+
+- [docs/release-notes](docs/release-notes): what each release changes, how to
+  start it past SmartScreen, known limits.
+- [docs/adr](docs/adr): architecture decision records;
+  [0001-stack.md](docs/adr/0001-stack.md) is the technical design.
+- [PRIVACY.md](PRIVACY.md): what the app sends, and to whom.
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): third-party components and
+  their licences.
 
 ## Building
 
@@ -262,3 +288,12 @@ MAC addresses and account keys before you attach logs or screenshots.
 The IPTV OS name and logo (the app icon, drawn by `build/BrandIcon.cs`, and the
 mark in the settings window) belong to IPTV OS and are not covered by the MIT
 licence. Forks should use their own name and icon.
+
+---
+
+<p align="center">
+  <sub>Made by <a href="https://iptv-os.com">IPTV OS</a> ·
+  <a href="https://docs.iptv-os.com">Docs</a> ·
+  <a href="https://github.com/IPTVOS">GitHub</a> ·
+  <a href="https://discord.gg/V3rVVaVP2H">Discord</a></sub>
+</p>
