@@ -24,6 +24,31 @@ public static class ProfileStore
     public static ProfileFile Load(string path) =>
         File.Exists(path) ? Parse(File.ReadAllText(path)) : new ProfileFile();
 
+    /// <summary>
+    /// Moves the profile file from where an older version kept it to
+    /// <paramref name="path"/>, once. Nothing happens when the new file
+    /// already exists or there is no old file.
+    /// </summary>
+    /// <returns>True when a file was moved.</returns>
+    public static bool MoveFromOldLocation(string oldPath, string path)
+    {
+        if (File.Exists(path) || !File.Exists(oldPath))
+        {
+            return false;
+        }
+
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        // Copy first, delete after: a failure half-way leaves the old file in place.
+        File.Copy(oldPath, path);
+        File.Delete(oldPath);
+        return true;
+    }
+
     /// <summary>Writes through a temporary file so a crash never leaves half a file.</summary>
     public static void Save(string path, ProfileFile file)
     {

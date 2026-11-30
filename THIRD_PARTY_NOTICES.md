@@ -60,3 +60,13 @@ None of these files is signed by this project (see "Code signing policy" in
   linked into that build.
 - Source: <https://ffmpeg.org/download.html> and the builder's repository
   above, which lists each library and version of the build.
+
+## Velopack
+
+- Used for: the installer (`IptvOsStbEmulator-win-Setup.exe`), updates from
+  GitHub Releases and the uninstaller (`Velopack` NuGet package, version
+  1.2.161: `Velopack.dll`; `Update.exe` and the Setup.exe stub added by the
+  `vpk` tool of the same version).
+- Licence: MIT, text in `licenses/Velopack-LICENSE.txt`.
+- Source: <https://github.com/velopack/velopack> (the licences of the
+  libraries built into `Update.exe` are listed in that repository).

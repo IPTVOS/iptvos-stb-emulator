@@ -9,6 +9,7 @@ using IptvOs.StbEmulator.App.Portal;
 using IptvOs.StbEmulator.Core;
 using IptvOs.StbEmulator.Core.Automation;
 using IptvOs.StbEmulator.Core.Input;
+using IptvOs.StbEmulator.Core.Updates;
 
 namespace IptvOs.StbEmulator.App;
 
@@ -22,11 +23,17 @@ public partial class MainWindow : Window
     private const uint CmdDeveloperMode = 0x0150;
     private const uint CmdDevTools = 0x0160;
     private const uint CmdWebsite = 0x0170;
+    private const uint CmdCheckForUpdates = 0x0180;
+    private const uint CmdCheckOnStart = 0x0190;
+    private const uint CmdPreReleases = 0x01A0;
+    private const uint CmdAbout = 0x01B0;
 
     private readonly CommandLineOptions _options;
     private readonly AppLog _log;
     private readonly bool _persist;
     private readonly AutomationScript? _automation;
+    private readonly Updater _updater;
+    private AppSettings _settings;
     private ProfileFile _file;
     private DeviceProfile? _profile;
     private PortalSurface? _surface;
@@ -37,10 +44,10 @@ public partial class MainWindow : Window
     private bool _fullScreen;
     private WindowState _windowedState = WindowState.Normal;
     private string _status = string.Empty;
-    private string _baseTitle = ProductInfo.Name;
+    private string _baseTitle = $"{ProductInfo.Name} {AppInfo.Version}";
     private nint _systemMenu;
 
-    internal MainWindow(ProfileFile file, DeviceProfile? profile, CommandLineOptions options, AppLog log, bool persist, AutomationScript? automation)
+    internal MainWindow(ProfileFile file, DeviceProfile? profile, CommandLineOptions options, AppLog log, bool persist, AutomationScript? automation, AppSettings settings)
     {
         InitializeComponent();
         _file = file;
@@ -49,8 +56,10 @@ public partial class MainWindow : Window
         _log = log;
         _persist = persist;
         _automation = automation;
+        _settings = settings;
+        _updater = new Updater(log, automation is not null);
         _developerMode = options.DeveloperMode;
-        Title = ProductInfo.Name;
+        Title = _baseTitle;
         TitleText.Text = ProductInfo.Name;
         TaglineText.Text = ProductInfo.Tagline;
         DisclaimerText.Text = ProductInfo.Disclaimer;
@@ -82,6 +91,11 @@ public partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (_settings.CheckForUpdatesOnStart && _updater.Mode == UpdateMode.Enabled)
+        {
+            _ = CheckForUpdatesAsync(userAsked: false); // in the background; the portal starts meanwhile
+        }
+
         if (_profile is not null && _profile.Validate().Count == 0)
         {
             await StartSessionAsync(_profile);
@@ -104,7 +118,7 @@ public partial class MainWindow : Window
         var generation = ++_sessionGeneration;
         _profile = profile;
         _log.Redactor.AddSecrets(profile.SecretValues());
-        _baseTitle = $"{ProductInfo.Name} – {profile.Name} ({profile.DeviceModel.Id})";
+        _baseTitle = $"{ProductInfo.Name} {AppInfo.Version} – {profile.Name} ({profile.DeviceModel.Id})";
         Placeholder.Visibility = Visibility.Collapsed;
         SetStatus(string.Empty);
 
@@ -345,6 +359,10 @@ public partial class MainWindow : Window
         Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdDeveloperMode, "Developer mode\tCtrl+Shift+D");
         Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdDevTools, "Developer tools\tF12");
         Win32.AppendMenu(_systemMenu, Win32.MF_SEPARATOR, 0, null);
+        Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdCheckForUpdates, "Check for updates");
+        Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdCheckOnStart, "Check for updates on start");
+        Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdPreReleases, "Include pre-releases");
+        Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdAbout, "About");
         Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdWebsite, "Made with IPTV OS – iptv-os.com");
         UpdateTitleBarMenu();
         HwndSource.FromHwnd(hwnd)?.AddHook(OnWindowMessage);
@@ -360,6 +378,8 @@ public partial class MainWindow : Window
         Win32.ModifyMenu(_systemMenu, CmdFullScreen, Win32.MF_STRING | (_fullScreen ? Win32.MF_CHECKED : 0), CmdFullScreen, "Full screen\tCtrl+Shift+F");
         Win32.ModifyMenu(_systemMenu, CmdDeveloperMode, Win32.MF_STRING | (_developerMode ? Win32.MF_CHECKED : 0), CmdDeveloperMode, "Developer mode\tCtrl+Shift+D");
         Win32.ModifyMenu(_systemMenu, CmdDevTools, Win32.MF_STRING | (_developerMode ? 0 : Win32.MF_GRAYED), CmdDevTools, "Developer tools\tF12");
+        Win32.ModifyMenu(_systemMenu, CmdCheckOnStart, Win32.MF_STRING | (_settings.CheckForUpdatesOnStart ? Win32.MF_CHECKED : 0), CmdCheckOnStart, "Check for updates on start");
+        Win32.ModifyMenu(_systemMenu, CmdPreReleases, Win32.MF_STRING | (_settings.IncludePreReleases ? Win32.MF_CHECKED : 0), CmdPreReleases, "Include pre-releases");
     }
 
     private nint OnWindowMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
@@ -378,11 +398,93 @@ public partial class MainWindow : Window
             case CmdDeveloperMode: RunShortcut(HostShortcut.DeveloperMode); break;
             case CmdDevTools when _developerMode: _session?.OpenDevTools(); break;
             case CmdWebsite: OpenWebsite(); break;
+            case CmdCheckForUpdates: _ = CheckForUpdatesAsync(userAsked: true); break;
+            case CmdCheckOnStart: SaveSettings(_settings with { CheckForUpdatesOnStart = !_settings.CheckForUpdatesOnStart }); break;
+            case CmdPreReleases: SaveSettings(_settings with { IncludePreReleases = !_settings.IncludePreReleases }); break;
+            case CmdAbout: ShowAbout(); break;
             default: return 0;
         }
 
         handled = true;
         return 0;
+    }
+
+    private async Task CheckForUpdatesAsync(bool userAsked)
+    {
+        if (userAsked)
+        {
+            ShowUpdateBanner("Checking for updates…", canRestart: false);
+        }
+
+        var result = await _updater.CheckAndDownloadAsync(_settings);
+        if (result.State == UpdateState.Ready)
+        {
+            ShowUpdateBanner(result.Message, canRestart: true);
+        }
+        else if (userAsked)
+        {
+            ShowUpdateBanner(result.Message, canRestart: false);
+        }
+    }
+
+    private void ShowUpdateBanner(string text, bool canRestart)
+    {
+        UpdateText.Text = text;
+        UpdateText.ToolTip = text;
+        RestartNowButton.Visibility = canRestart ? Visibility.Visible : Visibility.Collapsed;
+        LaterButton.Content = canRestart ? "Later" : "Close";
+        UpdateBanner.Visibility = Visibility.Visible;
+    }
+
+    private void OnRestartNow(object sender, RoutedEventArgs e)
+    {
+        if (_updater.StartApplyOnExit())
+        {
+            Close(); // Velopack's updater waits for the process to exit, then installs and restarts
+        }
+        else
+        {
+            ShowUpdateBanner("The update could not be started. It is installed the next time you start the app.", canRestart: false);
+        }
+    }
+
+    private void OnLater(object sender, RoutedEventArgs e)
+    {
+        UpdateBanner.Visibility = Visibility.Collapsed;
+        _surface?.FocusPage();
+    }
+
+    private void SaveSettings(AppSettings settings)
+    {
+        _settings = settings;
+        UpdateTitleBarMenu();
+        if (!_persist)
+        {
+            return;
+        }
+
+        try
+        {
+            AppSettings.Save(AppPaths.SettingsFile, settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "The settings could not be saved: " + ex.Message, ProductInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ShowAbout()
+    {
+        var text = string.Join(Environment.NewLine, [
+            $"{ProductInfo.Name} {AppInfo.Version}",
+            ProductInfo.Tagline,
+            string.Empty,
+            "Source code (MIT): " + ProductInfo.SourceCode.AbsoluteUri,
+            "Updates: " + UpdatePolicy.Explain(_updater.Mode),
+            string.Empty,
+            ProductInfo.Disclaimer,
+        ]);
+        MessageBox.Show(this, text, "About " + ProductInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
