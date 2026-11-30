@@ -40,12 +40,12 @@ Windows 10 1809 or later (x64) with the Microsoft Edge WebView2 Runtime
 
 - Free code signing provided by [SignPath.io](https://about.signpath.io),
   certificate by [SignPath Foundation](https://signpath.org). See the
-  [code signing policy](https://github.com/k1meister/iptvos-stb-emulator#code-signing-policy).
+  [code signing policy](https://github.com/IPTVOS/iptvos-stb-emulator#code-signing-policy).
   <Remove this item while the build is still unsigned.>
-- Privacy policy: [PRIVACY.md](https://github.com/k1meister/iptvos-stb-emulator/blob/main/PRIVACY.md)
+- Privacy policy: [PRIVACY.md](https://github.com/IPTVOS/iptvos-stb-emulator/blob/main/PRIVACY.md)
   (no telemetry; the app connects to the portal you enter and, when installed
   with Setup.exe, to GitHub to look for updates).
 - To remove the app, see
-  [Uninstalling](https://github.com/k1meister/iptvos-stb-emulator#uninstalling).
+  [Uninstalling](https://github.com/IPTVOS/iptvos-stb-emulator#uninstalling).
 
 Not affiliated with Infomir. MAG is a trademark of Infomir.
