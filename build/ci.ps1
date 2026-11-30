@@ -1,6 +1,6 @@
 <#
-  The whole CI of the app on a Windows build machine, outside GitHub Actions
-  (docs/ci.md): the steps of .github/workflows/ci.yml as one script. The
+  The whole CI of the app on Windows (docs/ci.md): the steps of the Windows
+  job of .github/workflows/ci.yml as one script, also for a developer's PC. The
   Linux part alone is build/ci.sh.
 
     ./build/ci.ps1                          a CI build: <VersionPrefix>-local.<commits>
@@ -15,8 +15,8 @@
   self-contained), licences and release notes, file metadata, the local
   fixture portal end-to-end test, the unsigned zip, the Velopack installer,
   install -> start -> uninstall, and the IPTV OS portal end-to-end test when
-  E2E_PORTAL_URL and E2E_MAC are set (the owner sets them on the machine;
-  otherwise the step says so and is not run).
+  E2E_PORTAL_URL and E2E_MAC are set (a test line; otherwise the step says
+  so and is not run).
 
   Prints one line per step, then "PASSED in <n>s: ..." or "FAILED in <n>s: ..."
   (the same as build/ci.sh and the iptvos repository's local CI); exit code
@@ -25,8 +25,10 @@
   ci-result.json), e2e\, smoke\, TestResults\.
 
   Needs PowerShell 7.4+, the .NET SDK of global.json, Node.js 20+, Git, 7-Zip
-  (7z on PATH) and the WebView2 runtime; see docs/ci.md for the machine.
+  (7z on PATH) and the WebView2 runtime; see docs/ci.md.
 #>
+# Parameters only by name: a stray value must not end up in -Version.
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [string] $Log,
     # A release tag's version (vMAJOR.MINOR.PATCH[-PRERELEASE] without the v);

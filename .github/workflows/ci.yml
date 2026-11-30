@@ -47,7 +47,7 @@ jobs:
           path: artifacts/cache
           key: libmpv-${{ hashFiles('build/libmpv.json') }}
 
-      # The same script as on our own Windows build machine (docs/ci.md):
+      # The same script a developer runs on Windows (docs/ci.md):
       # tools, version, libmpv, restore, build, tests, publish, metadata, the
       # fixture end-to-end test, the zip, Setup.exe and install -> start ->
       # uninstall. The portal test runs in its own job below.
@@ -56,7 +56,8 @@ jobs:
         shell: pwsh
         run: |
           # A release tag builds that version: v0.2.0 without a suffix, v0.2.0-beta.1 as 0.2.0-beta.1.
-          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { @('-Version', $env:GITHUB_REF_NAME.Substring(1)) } else { @('-VersionSuffix', "ci.$env:GITHUB_RUN_NUMBER") }
+          # A hashtable: splatting an array would pass '-VersionSuffix' as a value, not as a parameter name.
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { @{ Version = $env:GITHUB_REF_NAME.Substring(1) } } else { @{ VersionSuffix = "ci.$env:GITHUB_RUN_NUMBER" } }
           # ci.ps1 runs in this process and drops GITHUB_STEP_SUMMARY (it writes its own summary).
           $stepSummary = $env:GITHUB_STEP_SUMMARY
           ./build/ci.ps1 -Log ci-logs/ci.log -NoPortal -ShowOutput @version
