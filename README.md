@@ -156,8 +156,8 @@ The installer is made with [Velopack](https://github.com/velopack/velopack)
 ./build/pack-velopack.ps1 -Version 0.2.0-dev -PackDir out/app -OutputDir artifacts/velopack -ReleaseNotes docs/release-notes/v0.2.0.md
 ```
 
-The whole CI is two scripts, run on our own machines and by GitHub Actions
-alike ([docs/ci.md](docs/ci.md)): `build/ci.sh` (Linux: restore, build, unit
+The CI runs in GitHub Actions and is two scripts that also run on any
+machine ([docs/ci.md](docs/ci.md)): `build/ci.sh` (Linux: restore, build, unit
 and shim tests) and `build/ci.ps1` (Windows: also publish, the end-to-end
 tests, the unsigned zip, `IptvOsStbEmulator-win-Setup.exe`, the check that our
 files carry the product name and version, and a silent install, start and
@@ -250,7 +250,7 @@ build/                        CI scripts (ci.sh, ci.ps1, e2e.ps1), pinned libmpv
                               Velopack packing, install test,
                               app icon (BrandIcon.cs, drawn at build time)
 docs/adr/                     architecture decision records
-docs/ci.md                    the CI and the Windows build machine
+docs/ci.md                    the CI: scripts, GitHub Actions, our CI server
 ```
 
 See [docs/adr/0001-stack.md](docs/adr/0001-stack.md) for the technical design.

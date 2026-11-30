@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The Linux part of the CI, outside GitHub Actions (docs/ci.md): what
-# Linux can do for a Windows app – restore (locked), a Release build of every
+# The Linux part of the CI (docs/ci.md), in GitHub Actions or on any machine:
+# what Linux can do for a Windows app – restore (locked), a Release build of every
 # project (EnableWindowsTargeting), the .NET unit tests and the box API shim's
 # Node tests. The Windows part (publish, end-to-end tests, installer) is
-# build/ci.ps1 on the Windows build machine.
+# build/ci.ps1.
 #
 #   build/ci.sh                  everything, the log in ci-logs/ci-<time>.log
 #   build/ci.sh --log FILE       the log there

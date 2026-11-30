@@ -49,8 +49,8 @@ and what you could not test.
 - Branch from `main`; one topic per pull request; small commits.
 - Commit messages in English, imperative mood, first line under ~72
   characters.
-- CI must pass: `build/ci.sh` and `build/ci.ps1` (on our machines, the
-  `local-ci` commit statuses, and in `.github/workflows/ci.yml`; see
+- CI must pass: `build/ci.sh` and `build/ci.ps1`, run by
+  `.github/workflows/ci.yml` on `ubuntu-latest` and `windows-latest` (see
   [docs/ci.md](docs/ci.md)).
 - A maintainer reviews and merges. Releases are built only by CI.
 
