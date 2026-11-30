@@ -22,17 +22,13 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
-  # Release builds are made only here, from a clean checkout, so that the
-  # output can later be signed (SignPath) without trusting a developer machine.
-  # VERSION_SUFFIX is set per job: ci.<run> for branches and pull requests,
-  # the tag's pre-release part (or empty) for a v* tag (see "Version" below).
 
 jobs:
   windows:
     name: Build, test and package (windows-latest)
     runs-on: windows-latest
     outputs:
-      zip-name: ${{ steps.package.outputs.name }}
+      zip-name: ${{ steps.ci.outputs.name }}
       has-portal-secrets: ${{ steps.secrets.outputs.present }}
     steps:
       - name: Check out
@@ -45,105 +41,46 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Show SDK
-        run: dotnet --info
-
-      - name: Version
-        id: version
-        shell: pwsh
-        run: |
-          $prefix = dotnet msbuild src/IptvOs.StbEmulator.App -getProperty:VersionPrefix
-          if ($LASTEXITCODE -ne 0 -or -not $prefix) { throw "could not read VersionPrefix" }
-          if ($env:GITHUB_REF -like 'refs/tags/v*') {
-            # A tagged build is the release: the tag's version, and the tag must match Directory.Build.props
-            # (v0.2.0, or a pre-release such as v0.2.0-beta.1).
-            $tag = $env:GITHUB_REF_NAME
-            if ($tag -ne "v$prefix" -and -not $tag.StartsWith("v$prefix-")) { throw "tag $tag does not match VersionPrefix $prefix (Directory.Build.props)" }
-            $suffix = if ($tag.Length -gt $prefix.Length + 1) { $tag.Substring($prefix.Length + 2) } else { '' }
-          } else {
-            $suffix = "ci.$env:GITHUB_RUN_NUMBER"
-          }
-          $version = "$prefix$(if ($suffix) { "-$suffix" })"
-          $notes = "docs/release-notes/v$prefix.md"
-          if (-not (Test-Path $notes)) { throw "$notes is missing (copy docs/release-notes/TEMPLATE.md)" }
-          "VERSION_SUFFIX=$suffix" >> $env:GITHUB_ENV
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "notes=$notes" >> $env:GITHUB_OUTPUT
-          "Version: $version"
-
       - name: Cache libmpv archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: artifacts/cache
           key: libmpv-${{ hashFiles('build/libmpv.json') }}
 
-      - name: Fetch libmpv (pinned LGPL build, SHA-256 checked)
-        shell: pwsh
-        run: ./build/fetch-libmpv.ps1
-
-      - name: Restore (locked)
-        run: dotnet restore --locked-mode
-
-      - name: Build
-        run: dotnet build -c Release --no-restore -p:VersionSuffix=${{ env.VERSION_SUFFIX }}
-
-      - name: Test (.NET)
-        run: dotnet test -c Release --no-build --logger trx --results-directory TestResults
-
-      - name: Test (box API shim, Node)
-        run: node --test tests/shim/stb-shim.test.mjs
-
-      - name: Publish app (win-x64, self-contained)
-        run: >
-          dotnet publish src/IptvOs.StbEmulator.App
-          -c Release -r win-x64 --self-contained
-          -p:VersionSuffix=${{ env.VERSION_SUFFIX }}
-          -o out/app
-
-      - name: Add licences and release notes
+      # The same script a developer runs on Windows (docs/ci.md):
+      # tools, version, libmpv, restore, build, tests, publish, metadata, the
+      # fixture end-to-end test, the zip, Setup.exe and install -> start ->
+      # uninstall. The portal test runs in its own job below.
+      - name: Build, test and package (build/ci.ps1)
+        id: ci
         shell: pwsh
         run: |
-          if (-not (Test-Path out/app/libmpv-2.dll)) { throw "libmpv-2.dll is missing from the publish folder" }
-          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md, PRIVACY.md out/app/
-          Copy-Item '${{ steps.version.outputs.notes }}' out/app/RELEASE-NOTES.md
-          Copy-Item licenses out/app/licenses -Recurse
-
-      - name: Check file metadata (product name and version)
-        shell: pwsh
-        run: |
-          # Our own files must carry the product name and this build's version
-          # (SignPath signs only files whose metadata is set).
-          $version = dotnet msbuild src/IptvOs.StbEmulator.App -getProperty:Version "-p:VersionSuffix=$env:VERSION_SUFFIX"
-          if ($LASTEXITCODE -ne 0 -or -not $version) { throw "could not read the version" }
-          $prefix = $version.Split('-')[0]
-          $bad = @()
-          foreach ($name in 'IptvOsStbEmulator.exe', 'IptvOsStbEmulator.dll', 'IptvOs.StbEmulator.Core.dll') {
-            $info = (Get-Item (Join-Path out/app $name)).VersionInfo
-            "$name`t$($info.ProductName)`t$($info.ProductVersion)`t$($info.FileVersion)`t$($info.CompanyName)"
-            if ($info.ProductName -ne 'IPTV OS STB Emulator') { $bad += "$name ProductName '$($info.ProductName)'" }
-            if ($info.ProductVersion.Split('+')[0] -ne $version) { $bad += "$name ProductVersion '$($info.ProductVersion)', expected $version" }
-            if ($info.FileVersion -ne "$prefix.0") { $bad += "$name FileVersion '$($info.FileVersion)', expected $prefix.0" }
+          # A release tag builds that version: v0.2.0 without a suffix, v0.2.0-beta.1 as 0.2.0-beta.1.
+          # A hashtable: splatting an array would pass '-VersionSuffix' as a value, not as a parameter name.
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { @{ Version = $env:GITHUB_REF_NAME.Substring(1) } } else { @{ VersionSuffix = "ci.$env:GITHUB_RUN_NUMBER" } }
+          # ci.ps1 runs in this process and drops GITHUB_STEP_SUMMARY (it writes its own summary).
+          $stepSummary = $env:GITHUB_STEP_SUMMARY
+          ./build/ci.ps1 -Log ci-logs/ci.log -NoPortal -ShowOutput @version
+          $rc = $LASTEXITCODE
+          if (Test-Path artifacts/ci-summary.md) { Get-Content artifacts/ci-summary.md >> $stepSummary }
+          if (Test-Path artifacts/ci-result.json) {
+            $r = Get-Content artifacts/ci-result.json -Raw | ConvertFrom-Json
+            if ($r.zip) { "zip=$($r.zip)" >> $env:GITHUB_OUTPUT; "name=$(Split-Path -Leaf $r.zip)" >> $env:GITHUB_OUTPUT }
+            if ($r.setup) { "setup=$($r.setup)" >> $env:GITHUB_OUTPUT }
           }
-          if ($bad) { throw ("file metadata is wrong:`n" + ($bad -join "`n")) }
+          exit $rc
 
-      - name: End-to-end test – local fixture portal
-        shell: pwsh
-        run: |
-          $out = Join-Path $PWD 'e2e/fixture'
-          $arguments = @('--fixture', 'tests/fixtures/portal', '--automation', 'tests/e2e/fixture.json',
-                         '--output', $out, '--user-data', (Join-Path $env:RUNNER_TEMP 'wv2-fixture'), '--mpv-vo', 'gpu,null')
-          $p = Start-Process -FilePath out/app/IptvOsStbEmulator.exe -ArgumentList $arguments -PassThru
-          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'the emulator did not finish within 5 minutes' }
-          Get-Content (Join-Path $out 'app.log') -ErrorAction SilentlyContinue
-          $result = Get-Content (Join-Path $out 'result.json') -Raw -ErrorAction SilentlyContinue
-          $result
-          if ($result) {
-            $r = $result | ConvertFrom-Json
-            "### End-to-end: local fixture portal`n" >> $env:GITHUB_STEP_SUMMARY
-            foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } elseif ($s.warned) { 'WARN' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
-          }
-          if ($p.ExitCode -ne 0) { throw "fixture end-to-end test failed (exit code $($p.ExitCode))" }
-          if (-not $result -or -not ($result | ConvertFrom-Json).passed) { throw 'fixture end-to-end test failed (result.json)' }
+      - name: Upload CI log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-log-windows
+          path: |
+            ci-logs
+            artifacts/ci-summary.md
+            artifacts/ci-result.json
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload fixture test output
         if: always()
@@ -154,49 +91,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Package unsigned zip
-        id: package
-        shell: pwsh
-        run: |
-          $version = '${{ steps.version.outputs.version }}'
-          $zip = "IptvOsStbEmulator-$version-win-x64-unsigned.zip"
-          New-Item -ItemType Directory -Force artifacts | Out-Null
-          Compress-Archive -Path out/app/* -DestinationPath "artifacts/$zip"
-          $hash = (Get-FileHash "artifacts/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "zip=artifacts/$zip" >> $env:GITHUB_OUTPUT
-          "name=$zip" >> $env:GITHUB_OUTPUT
-          "### Unsigned build`n`n``$zip```n`nSHA-256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
-
       - name: Upload zip
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ steps.package.outputs.zip }}
+          path: ${{ steps.ci.outputs.zip }}
           archive: false
           if-no-files-found: error
           retention-days: 30
-
-      - name: Package installer (Velopack Setup.exe, unsigned)
-        id: installer
-        shell: pwsh
-        run: |
-          ./build/pack-velopack.ps1 -Version '${{ steps.version.outputs.version }}' -PackDir out/app `
-            -OutputDir artifacts/velopack -ReleaseNotes '${{ steps.version.outputs.notes }}'
-          $setup = 'artifacts/velopack/IptvOsStbEmulator-win-Setup.exe'
-          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-          "setup=$setup" >> $env:GITHUB_OUTPUT
-          "### Unsigned installer`n`n``IptvOsStbEmulator-win-Setup.exe`` (${{ steps.version.outputs.version }})`n`nSHA-256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Upload Setup.exe
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ steps.installer.outputs.setup }}
+          path: ${{ steps.ci.outputs.setup }}
           archive: false
           if-no-files-found: error
           retention-days: 30
-
-      - name: Install -> start -> uninstall (Setup.exe --silent)
-        shell: pwsh
-        run: ./build/smoke-install.ps1 -Setup '${{ steps.installer.outputs.setup }}' -OutputDir smoke
 
       - name: Upload install test output
         if: always()
@@ -246,7 +155,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: tests/e2e
+          sparse-checkout: |
+            tests/e2e
+            build
 
       - name: Download the build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -263,24 +174,13 @@ jobs:
           $zip = Get-ChildItem dl -Recurse -Filter *.zip | Select-Object -First 1
           if ($zip) { Expand-Archive $zip.FullName -DestinationPath app } else { Copy-Item dl app -Recurse }
           $exe = Get-ChildItem app -Recurse -Filter IptvOsStbEmulator.exe | Select-Object -First 1
-          $out = Join-Path $PWD 'e2e/portal'
-          $arguments = @('--portal-env', 'E2E_PORTAL_URL', '--mac-env', 'E2E_MAC', '--automation', 'tests/e2e/portal.json',
-                         '--output', $out, '--user-data', (Join-Path $env:RUNNER_TEMP 'wv2-portal'), '--mpv-vo', 'gpu,null')
-          $p = Start-Process -FilePath $exe.FullName -ArgumentList $arguments -PassThru
           # The script may wait up to 4 minutes for the previous run's box session to run out (tests/e2e/portal.json).
-          if (-not $p.WaitForExit(660000)) { $p.Kill(); throw 'the emulator did not finish within 11 minutes' }
-          # Both files are redacted by the app (portal key, stream credentials, MAC tail).
-          Get-Content (Join-Path $out 'app.log') -ErrorAction SilentlyContinue
-          $result = Get-Content (Join-Path $out 'result.json') -Raw -ErrorAction SilentlyContinue
-          $result
-          if ($result) {
-            $r = $result | ConvertFrom-Json
-            "### End-to-end: IPTV OS portal`n" >> $env:GITHUB_STEP_SUMMARY
-            foreach ($s in $r.steps) { "- $(if ($s.passed) { 'PASS' } elseif ($s.warned) { 'WARN' } else { 'FAIL' }) $($s.label) $(if ($s.detail) { '— ' + $s.detail })" >> $env:GITHUB_STEP_SUMMARY }
+          try {
+            ./build/e2e.ps1 -Exe $exe.FullName -PortalEnv E2E_PORTAL_URL -MacEnv E2E_MAC -Automation tests/e2e/portal.json `
+              -OutputDir e2e/portal -Title 'End-to-end: IPTV OS portal' -UserData (Join-Path $env:RUNNER_TEMP 'wv2-portal') -TimeoutSeconds 660
+          } finally {
+            if (Test-Path e2e/portal/summary.md) { Get-Content e2e/portal/summary.md >> $env:GITHUB_STEP_SUMMARY }
           }
-          if ($result) { foreach ($s in ($result | ConvertFrom-Json).steps | Where-Object { $_.warned }) { "::warning::portal e2e: $($s.label) — $($s.detail)" } }
-          if ($p.ExitCode -ne 0) { throw "portal end-to-end test failed (exit code $($p.ExitCode))" }
-          if (-not $result -or -not ($result | ConvertFrom-Json).passed) { throw 'portal end-to-end test failed (result.json)' }
 
       - name: Upload portal test output (redacted log and result only)
         if: always()
@@ -308,14 +208,6 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Restore (locked)
-        run: dotnet restore --locked-mode
-
-      - name: Build
-        run: dotnet build -c Release --no-restore
-
-      - name: Test (.NET)
-        run: dotnet test -c Release --no-build
-
-      - name: Test (box API shim, Node)
-        run: node --test tests/shim/stb-shim.test.mjs
+      # The same script as on our own CI server (docs/ci.md): restore, build, tests, shim tests.
+      - name: Build and test (build/ci.sh)
+        run: bash build/ci.sh --log ci-logs/ci.log || { cat ci-logs/ci.log; exit 1; }

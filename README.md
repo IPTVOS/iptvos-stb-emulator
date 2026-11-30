@@ -182,12 +182,16 @@ The installer is made with [Velopack](https://github.com/velopack/velopack)
 ./build/pack-velopack.ps1 -Version 0.2.0-dev -PackDir out/app -OutputDir artifacts/velopack -ReleaseNotes docs/release-notes/v0.2.0.md
 ```
 
-Official builds come only from GitHub Actions. `.github/workflows/ci.yml`
-uploads an unsigned zip and `IptvOsStbEmulator-win-Setup.exe` as artefacts on
-every run, checks that our files carry the product name and version, and tests
-a silent install, start and uninstall of the Setup.exe
-(`build/smoke-install.ps1`). A `v*` tag builds that version without the CI
-suffix; the tag must match `VersionPrefix` in `Directory.Build.props`.
+The CI runs in GitHub Actions and is two scripts that also run on any
+machine ([docs/ci.md](docs/ci.md)): `build/ci.sh` (Linux: restore, build, unit
+and shim tests) and `build/ci.ps1` (Windows: also publish, the end-to-end
+tests, the unsigned zip, `IptvOsStbEmulator-win-Setup.exe`, the check that our
+files carry the product name and version, and a silent install, start and
+uninstall of the Setup.exe with `build/smoke-install.ps1`).
+`.github/workflows/ci.yml` runs both and uploads the zip and Setup.exe as
+artefacts. A `v*` tag builds that version without the CI suffix; the tag must
+match `VersionPrefix` in `Directory.Build.props`. Release builds come only
+from GitHub Actions.
 `.github/workflows/release.yml` runs when a maintainer pushes a tag `vX.Y.Z`
 (draft release) or `vX.Y.Z-beta.N` (pre-release): `docs/release-notes/vX.Y.Z.md`
 must exist (start from `docs/release-notes/TEMPLATE.md`). It uploads Setup.exe,
@@ -268,9 +272,11 @@ src/IptvOs.StbEmulator.App    WPF desktop app (Windows only): WebView2, libmpv
 tests/IptvOs.StbEmulator.Core.Tests   unit tests (any OS)
 tests/shim                    Node tests of the box API script (any OS)
 tests/fixtures, tests/e2e     local test portal and end-to-end scripts (CI, Windows)
-build/                        pinned libmpv build, Velopack packing, install test,
+build/                        CI scripts (ci.sh, ci.ps1, e2e.ps1), pinned libmpv build,
+                              Velopack packing, install test,
                               app icon (BrandIcon.cs, drawn at build time)
 docs/adr/                     architecture decision records
+docs/ci.md                    the CI: scripts, GitHub Actions, our CI server
 ```
 
 See [docs/adr/0001-stack.md](docs/adr/0001-stack.md) for the technical design.

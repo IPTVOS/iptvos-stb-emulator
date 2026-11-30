@@ -30,10 +30,11 @@ See the "Building" section of the [README](README.md). Before you open a pull
 request:
 
 ```sh
-dotnet restore --locked-mode
-dotnet build -c Release --no-restore
-dotnet test -c Release --no-build
+bash build/ci.sh       # restore (locked), build, unit tests, shim tests
 ```
+
+On Windows, `./build/ci.ps1 -NoInstall -NoPortal` also publishes the app and
+runs the end-to-end test with the local fixture portal ([docs/ci.md](docs/ci.md)).
 
 If you change package references, run `dotnet restore` without
 `--locked-mode` once and commit the updated `packages.lock.json` files.
@@ -48,8 +49,9 @@ and what you could not test.
 - Branch from `main`; one topic per pull request; small commits.
 - Commit messages in English, imperative mood, first line under ~72
   characters.
-- CI (`.github/workflows/ci.yml`) must pass on `windows-latest` and
-  `ubuntu-latest`.
+- CI must pass: `build/ci.sh` and `build/ci.ps1`, run by
+  `.github/workflows/ci.yml` on `ubuntu-latest` and `windows-latest` (see
+  [docs/ci.md](docs/ci.md)).
 - A maintainer reviews and merges. Releases are built only by CI.
 
 ## Secrets
