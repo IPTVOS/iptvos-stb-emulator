@@ -113,4 +113,22 @@ public class AutomationScriptTests
         Assert.Contains("\"warned\": true", json, StringComparison.Ordinal);
         Assert.Contains("\"passed\": true", json, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Settings_window_step_takes_a_picture_name()
+    {
+        var s = AutomationScript.Parse("""{"steps":[{"label":"settings","settingsWindow":"settings"}]}""");
+
+        Assert.Equal(StepKind.SettingsWindow, s.Steps[0].Kind);
+        Assert.Equal("settings", s.Steps[0].Name);
+    }
+
+    [Theory]
+    [InlineData("""{"steps":[{"settingsWindow":"../x"}]}""")]
+    [InlineData("""{"steps":[{"settingsWindow":true}]}""")]
+    [InlineData("""{"steps":[{"settingsWindow":""}]}""")]
+    public void Settings_window_step_rejects_bad_names(string json)
+    {
+        Assert.Throws<FormatException>(() => AutomationScript.Parse(json));
+    }
 }

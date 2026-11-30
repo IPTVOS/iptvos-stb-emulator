@@ -3,7 +3,9 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using IptvOs.StbEmulator.App.Native;
 using IptvOs.StbEmulator.App.Portal;
 using IptvOs.StbEmulator.Core;
@@ -159,6 +161,8 @@ internal sealed class AutomationRunner
                 return (true, string.Empty);
             case StepKind.VideoVisible:
                 return await VideoVisibleAsync(step.Expected, timeout);
+            case StepKind.SettingsWindow:
+                return await SettingsWindowAsync(step.Name, timeout);
             default:
                 return (false, "unknown step");
         }
@@ -258,6 +262,66 @@ internal sealed class AutomationRunner
         var js = "(function(){try{return !!(" + expression + ");}catch(e){return false;}})()";
         var result = await web.ExecuteScriptAsync(js);
         return result == "true";
+    }
+
+    /// <summary>
+    /// Opens the settings window (not modal), shows every page and closes it
+    /// without saving. A page that fails to build or lay out fails the step.
+    /// The pictures are WPF renderings of the settings window alone; they are
+    /// kept only for the fixture portal, as a real portal's URL and MAC would show.
+    /// </summary>
+    private async Task<(bool, string)> SettingsWindowAsync(string name, TimeSpan timeout)
+    {
+        if (_window is not MainWindow main)
+        {
+            return (false, "no main window");
+        }
+
+        var dialog = main.CreateSettingsWindow(SettingsPage.Profiles);
+        var rendered = new TaskCompletionSource();
+        dialog.ContentRendered += (_, _) => rendered.TrySetResult();
+        dialog.Show();
+        try
+        {
+            await rendered.Task.WaitAsync(timeout);
+            var pages = new List<string>();
+            foreach (var page in SettingsWindow.AllPages)
+            {
+                dialog.ShowPage(page);
+                dialog.UpdateLayout();
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                var pageName = page.ToString().ToLowerInvariant();
+                if (!IsSecretPortal)
+                {
+                    SavePicture((FrameworkElement)dialog.Content, Path.Combine(Output, $"{name}-{pageName}.png"));
+                }
+
+                pages.Add(pageName);
+            }
+
+            return (true, (IsSecretPortal ? "no pictures (real portal); " : string.Empty) + "pages: " + string.Join(", ", pages));
+        }
+        finally
+        {
+            dialog.Close();
+            _surface.FocusPage();
+        }
+    }
+
+    private static void SavePicture(FrameworkElement element, string path)
+    {
+        var dpi = VisualTreeHelper.GetDpi(element);
+        var bitmap = new RenderTargetBitmap(
+            (int)Math.Ceiling(element.ActualWidth * dpi.DpiScaleX),
+            (int)Math.Ceiling(element.ActualHeight * dpi.DpiScaleY),
+            dpi.PixelsPerInchX,
+            dpi.PixelsPerInchY,
+            PixelFormats.Pbgra32);
+        bitmap.Render(element);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var fs = File.Create(path);
+        encoder.Save(fs);
     }
 
     private async Task TryScreenshotAsync(string name)
