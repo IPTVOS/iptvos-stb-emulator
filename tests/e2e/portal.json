@@ -3,10 +3,14 @@
   //   IptvOsStbEmulator --portal-env E2E_PORTAL_URL --mac-env E2E_MAC --automation tests/e2e/portal.json --output <dir>
   // The portal URL and MAC are CI secrets. No screenshots are kept for this run.
   "name": "iptvos-portal",
-  "timeoutSeconds": 300,
+  "timeoutSeconds": 540,
   "steps": [
     { "label": "box API present in the portal page", "waitFor": "typeof gSTB === 'object' && gSTB.Play && document.readyState === 'complete'", "timeoutSeconds": 60 },
-    { "label": "signed in with the MAC: home screen", "waitFor": "!!document.querySelector('.tiles .tile')", "timeoutSeconds": 90 },
+    // The panel keeps a box's session 3 minutes after its last ping and refuses the same MAC
+    // from another address meanwhile (409, "in use"). The previous CI run (another runner)
+    // may still hold it: press OK on the portal's "try again" dialog until it has run out.
+    { "label": "signed in with the MAC: home screen", "waitFor": "!!document.querySelector('.tiles .tile')", "timeoutSeconds": 240,
+      "retry": { "when": "(function () { var p = document.querySelector('.dialog .mac') && document.querySelector('.dialog p'); return !!p && /in use|another place|anderen Ort|başka bir yerde|autre endroit|otro lugar/i.test(p.textContent); })()", "key": "Ok", "everySeconds": 20 } },
     { "label": "the portal sees a box, not a browser", "assert": "document.querySelector('.tiles .tile.focus') !== null && !!window.gSTB.GetDeviceMacAddress()" },
     { "label": "OK on Live TV", "key": "Ok" },
     { "label": "channel list", "waitFor": "document.querySelectorAll('#chans .row').length > 0", "timeoutSeconds": 60 },

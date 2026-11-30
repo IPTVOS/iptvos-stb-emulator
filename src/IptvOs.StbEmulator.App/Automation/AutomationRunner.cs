@@ -116,6 +116,11 @@ internal sealed class AutomationRunner
         switch (step.Kind)
         {
             case StepKind.WaitFor:
+                if (step.Retry is { } retry)
+                {
+                    return await WaitWithRetryAsync(step, retry, timeout);
+                }
+
                 return await WaitAsync(timeout, async () => await EvalBoolAsync(step.Expression))
                     ? (true, string.Empty)
                     : (false, $"not true after {timeout.TotalSeconds:0}s: {step.Expression}");
@@ -189,6 +194,38 @@ internal sealed class AutomationRunner
         return expected
             ? (clear, clear ? where : "covered by " + cover + "; " + where)
             : (!clear, clear ? "nothing covers the video; " + where : "covered by " + cover);
+    }
+
+    /// <summary>
+    /// A <see cref="StepKind.WaitFor"/> that presses the retry button while
+    /// the page shows the retry condition, at most once per interval.
+    /// </summary>
+    private async Task<(bool, string)> WaitWithRetryAsync(AutomationStep step, StepRetry retry, TimeSpan timeout)
+    {
+        var presses = 0;
+        var sinceStart = Stopwatch.StartNew();
+        var lastPress = TimeSpan.Zero;
+        var ok = await WaitAsync(timeout, async () =>
+        {
+            if (await EvalBoolAsync(step.Expression))
+            {
+                return true;
+            }
+
+            if (sinceStart.Elapsed - lastPress >= TimeSpan.FromSeconds(retry.EverySeconds) && await EvalBoolAsync(retry.When))
+            {
+                presses++;
+                lastPress = sinceStart.Elapsed;
+                _log.Write("automation", $"retry {presses}: {retry.When} – pressing {retry.Button}");
+                _session.PressButton(retry.Button);
+            }
+
+            return false;
+        });
+        var retried = presses == 0 ? string.Empty : $"{presses} retries ({retry.Button} while {retry.When})";
+        return ok
+            ? (true, retried)
+            : (false, $"not true after {timeout.TotalSeconds:0}s: {step.Expression}" + (retried.Length > 0 ? "; " + retried : string.Empty));
     }
 
     private static async Task<bool> WaitAsync(TimeSpan timeout, Func<Task<bool>> condition)

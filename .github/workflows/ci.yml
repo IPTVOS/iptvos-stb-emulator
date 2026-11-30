@@ -267,7 +267,8 @@ jobs:
           $arguments = @('--portal-env', 'E2E_PORTAL_URL', '--mac-env', 'E2E_MAC', '--automation', 'tests/e2e/portal.json',
                          '--output', $out, '--user-data', (Join-Path $env:RUNNER_TEMP 'wv2-portal'), '--mpv-vo', 'gpu,null')
           $p = Start-Process -FilePath $exe.FullName -ArgumentList $arguments -PassThru
-          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'the emulator did not finish within 7 minutes' }
+          # The script may wait up to 4 minutes for the previous run's box session to run out (tests/e2e/portal.json).
+          if (-not $p.WaitForExit(660000)) { $p.Kill(); throw 'the emulator did not finish within 11 minutes' }
           # Both files are redacted by the app (portal key, stream credentials, MAC tail).
           Get-Content (Join-Path $out 'app.log') -ErrorAction SilentlyContinue
           $result = Get-Content (Join-Path $out 'result.json') -Raw -ErrorAction SilentlyContinue
