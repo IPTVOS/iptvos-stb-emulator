@@ -1,4 +1,5 @@
 using IptvOs.StbEmulator.Core.Automation;
+using IptvOs.StbEmulator.Core.Input;
 
 namespace IptvOs.StbEmulator.Core.Tests;
 
@@ -58,5 +59,21 @@ public class E2eScriptTests
         var script = AutomationScript.Parse(File.ReadAllText(RepoFile("tests", "e2e", "portal.json")));
 
         Assert.Contains(script.Steps, s => s.Kind == StepKind.VideoVisible && s.Expected);
+    }
+
+    [Fact]
+    public void Portal_script_waits_out_the_previous_runs_session()
+    {
+        var script = AutomationScript.Parse(File.ReadAllText(RepoFile("tests", "e2e", "portal.json")));
+
+        var signIn = script.Steps.Single(s => s.Retry is not null);
+        Assert.Equal(StepKind.WaitFor, signIn.Kind);
+        Assert.Equal(RemoteButton.Ok, signIn.Retry!.Button);
+        Assert.Contains("in use", signIn.Retry.When, StringComparison.Ordinal);
+
+        // The panel ends a box session 3 minutes after its last ping.
+        Assert.True(signIn.TimeoutSeconds >= 210);
+        var waits = script.Steps.Where(s => s.Kind is StepKind.WaitFor or StepKind.WaitPlayback or StepKind.VideoVisible).Sum(s => s.TimeoutSeconds);
+        Assert.True(script.TimeoutSeconds >= waits, $"script timeout {script.TimeoutSeconds}s < {waits}s of step timeouts");
     }
 }

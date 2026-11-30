@@ -36,6 +36,24 @@ public class AutomationScriptTests
         Assert.Equal("channel-list", s.Steps[5].Name);
     }
 
+    [Fact]
+    public void Parses_a_retry_on_a_wait()
+    {
+        var s = AutomationScript.Parse("""
+            {
+              "steps": [
+                { "waitFor": "home()", "retry": { "when": "dialog()", "key": "ok", "everySeconds": 15 } },
+                { "waitFor": "home()", "retry": { "when": "dialog()", "key": "Ok" } },
+                { "waitFor": "home()" }
+              ]
+            }
+            """);
+
+        Assert.Equal(new StepRetry("dialog()", RemoteButton.Ok, 15), s.Steps[0].Retry);
+        Assert.Equal(20, s.Steps[1].Retry!.EverySeconds);
+        Assert.Null(s.Steps[2].Retry);
+    }
+
     [Theory]
     [InlineData("""{"steps":[{"key":"Teleport"}]}""")]
     [InlineData("""{"steps":[{"waitFor":""}]}""")]
@@ -43,6 +61,11 @@ public class AutomationScriptTests
     [InlineData("""{"steps":[{"screenshot":"../x"}]}""")]
     [InlineData("""{"steps":[{"dance":1}]}""")]
     [InlineData("""{"name":"x"}""")]
+    [InlineData("""{"steps":[{"key":"Ok","retry":{"when":"true","key":"Ok"}}]}""")]
+    [InlineData("""{"steps":[{"waitFor":"x","retry":{"key":"Ok"}}]}""")]
+    [InlineData("""{"steps":[{"waitFor":"x","retry":{"when":"true","key":"Teleport"}}]}""")]
+    [InlineData("""{"steps":[{"waitFor":"x","retry":{"when":"true","key":"Ok","everySeconds":0}}]}""")]
+    [InlineData("""{"steps":[{"waitFor":"x","retry":"Ok"}]}""")]
     public void Rejects_bad_scripts(string json)
     {
         Assert.Throws<FormatException>(() => AutomationScript.Parse(json));

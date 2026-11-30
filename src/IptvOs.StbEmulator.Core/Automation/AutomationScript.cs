@@ -49,7 +49,18 @@ public sealed record AutomationStep(StepKind Kind, string Label)
 
     /// <summary>A failure is reported as a warning and the script goes on.</summary>
     public bool WarnOnly { get; init; }
+
+    /// <summary>For <see cref="StepKind.WaitFor"/>: what to do while the page shows a passing problem.</summary>
+    public StepRetry? Retry { get; init; }
 }
+
+/// <summary>
+/// While a <see cref="StepKind.WaitFor"/> waits and <see cref="When"/> is
+/// truthy in the page, press <see cref="Button"/> every
+/// <see cref="EverySeconds"/> (e.g. OK on a portal's "try again" dialog
+/// while the box's previous session has not run out yet).
+/// </summary>
+public sealed record StepRetry(string When, RemoteButton Button, double EverySeconds);
 
 /// <summary>
 /// A scripted run of the app, used by the end-to-end tests on CI:
@@ -142,12 +153,52 @@ public sealed record AutomationScript(string Name, double TimeoutSeconds, IReadO
             throw new FormatException($"Step {index}: empty expression.");
         }
 
+        StepRetry? retry = null;
+        if (s.TryGetProperty("retry", out var re))
+        {
+            retry = ParseRetry(re, step.Kind, index);
+        }
+
         return step with
         {
             Label = step.Label.Length > 0 ? step.Label : $"step {index}: {step.Kind}",
             TimeoutSeconds = timeout,
             WarnOnly = s.TryGetProperty("warnOnly", out var wo) && wo.ValueKind == JsonValueKind.True,
+            Retry = retry,
         };
+    }
+
+    private static StepRetry ParseRetry(JsonElement re, StepKind kind, int index)
+    {
+        if (kind != StepKind.WaitFor)
+        {
+            throw new FormatException($"Step {index}: retry is only for waitFor steps.");
+        }
+
+        if (re.ValueKind != JsonValueKind.Object)
+        {
+            throw new FormatException($"Step {index}: retry is an object {{ \"when\", \"key\", \"everySeconds\" }}.");
+        }
+
+        var when = re.TryGetProperty("when", out var w) ? w.GetString() ?? string.Empty : string.Empty;
+        if (when.Length == 0)
+        {
+            throw new FormatException($"Step {index}: retry needs a \"when\" expression.");
+        }
+
+        var key = re.TryGetProperty("key", out var k) ? k.GetString() : null;
+        if (!Enum.TryParse<RemoteButton>(key, ignoreCase: true, out var button))
+        {
+            throw new FormatException($"Step {index}: unknown retry button '{key}'.");
+        }
+
+        var every = re.TryGetProperty("everySeconds", out var e) ? e.GetDouble() : 20;
+        if (every < 1)
+        {
+            throw new FormatException($"Step {index}: retry everySeconds is at least 1.");
+        }
+
+        return new StepRetry(when, button, every);
     }
 }
 
