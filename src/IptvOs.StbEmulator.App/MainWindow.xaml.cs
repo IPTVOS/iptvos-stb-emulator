@@ -24,9 +24,10 @@ public partial class MainWindow : Window
     private const uint CmdDevTools = 0x0160;
     private const uint CmdWebsite = 0x0170;
     private const uint CmdCheckForUpdates = 0x0180;
-    private const uint CmdCheckOnStart = 0x0190;
-    private const uint CmdPreReleases = 0x01A0;
     private const uint CmdAbout = 0x01B0;
+
+    // Without the toolbar, the title bar says how to reach the settings.
+    private const string SettingsHint = "   ·   Settings: Ctrl+Shift+S";
 
     private readonly CommandLineOptions _options;
     private readonly AppLog _log;
@@ -60,6 +61,7 @@ public partial class MainWindow : Window
         _updater = new Updater(log, automation is not null);
         _developerMode = options.DeveloperMode;
         Title = _baseTitle;
+        Dwm.UseDarkTitleBar(this, System.Windows.Media.Color.FromRgb(0x0B, 0x0F, 0x17));
         TitleText.Text = ProductInfo.Name;
         TaglineText.Text = ProductInfo.Tagline;
         DisclaimerText.Text = ProductInfo.Disclaimer;
@@ -91,6 +93,11 @@ public partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (_settings.StartFullScreen && _automation is null)
+        {
+            SetFullScreen(true);
+        }
+
         if (_settings.CheckForUpdatesOnStart && _updater.Mode == UpdateMode.Enabled)
         {
             _ = CheckForUpdatesAsync(userAsked: false); // in the background; the portal starts meanwhile
@@ -108,7 +115,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            OpenSettings();
+            OpenSettings(SettingsPage.Portal);
         }
     }
 
@@ -182,39 +189,72 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenSettings()
-    {
-        var current = _profile ?? DeviceProfile.CreateNew();
-        var dialog = new SettingsWindow(current) { Owner = this };
-        if (dialog.ShowDialog() != true || dialog.Result is null)
-        {
-            if (_session is null)
-            {
-                Placeholder.Visibility = Visibility.Visible;
-            }
+    internal SettingsWindow CreateSettingsWindow(SettingsPage page) =>
+        new(_file, _profile, _settings, _updater, page) { Owner = this };
 
-            _surface?.FocusPage();
+    private void OpenSettings(SettingsPage page = SettingsPage.Profiles)
+    {
+        var dialog = CreateSettingsWindow(page);
+        if (dialog.ShowDialog() != true)
+        {
+            AfterSettings();
             return;
         }
 
-        var profile = dialog.Result;
-        if (_persist)
+        if (dialog.ResultSettings is { } settings)
         {
-            _file = _file.WithActive(profile);
-            try
+            SaveSettings(settings);
+        }
+
+        if (dialog.ResultFile is { } file)
+        {
+            _file = file;
+            if (_persist)
             {
-                ProfileStore.Save(AppPaths.ProfilesFile, _file);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                MessageBox.Show(this, "The settings could not be saved: " + ex.Message, ProductInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+                try
+                {
+                    ProfileStore.Save(AppPaths.ProfilesFile, file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    MessageBox.Show(this, "The settings could not be saved: " + ex.Message, ProductInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
         }
 
-        _ = StartSessionAsync(profile);
+        if (dialog.RestartForUpdate)
+        {
+            OnRestartNow(this, new RoutedEventArgs());
+            return;
+        }
+
+        // Open the chosen profile, unless it is the one already open unchanged.
+        if (dialog.ResultFile?.Active is { } active && (_session is null || active != _profile))
+        {
+            _ = StartSessionAsync(active);
+        }
+        else
+        {
+            AfterSettings();
+        }
+
+        if (_updater.ReadyVersion is not null)
+        {
+            ShowUpdateBanner($"Version {_updater.ReadyVersion} is ready. It is installed when you restart the app.", canRestart: true);
+        }
     }
 
-    private void OnSettings(object sender, RoutedEventArgs e) => OpenSettings();
+    private void AfterSettings()
+    {
+        if (_session is null)
+        {
+            Placeholder.Visibility = Visibility.Visible;
+        }
+
+        _surface?.FocusPage();
+    }
+
+    private void OnSettings(object sender, RoutedEventArgs e) => OpenSettings(_session is null ? SettingsPage.Portal : SettingsPage.Profiles);
 
     private void OnRemote(object sender, RoutedEventArgs e) => ShowRemote();
 
@@ -338,7 +378,7 @@ public partial class MainWindow : Window
     {
         var problem = !_developerMode && _status.Length > 0 && _status != "Playing"
             && !_status.StartsWith("Loading", StringComparison.Ordinal);
-        Title = problem ? _baseTitle + " – " + _status : _baseTitle;
+        Title = (problem ? _baseTitle + " – " + _status : _baseTitle) + (_developerMode ? string.Empty : SettingsHint);
     }
 
     private void AddTitleBarMenu()
@@ -360,8 +400,6 @@ public partial class MainWindow : Window
         Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdDevTools, "Developer tools\tF12");
         Win32.AppendMenu(_systemMenu, Win32.MF_SEPARATOR, 0, null);
         Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdCheckForUpdates, "Check for updates");
-        Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdCheckOnStart, "Check for updates on start");
-        Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdPreReleases, "Include pre-releases");
         Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdAbout, "About");
         Win32.AppendMenu(_systemMenu, Win32.MF_STRING, CmdWebsite, "Made with IPTV OS – iptv-os.com");
         UpdateTitleBarMenu();
@@ -378,8 +416,6 @@ public partial class MainWindow : Window
         Win32.ModifyMenu(_systemMenu, CmdFullScreen, Win32.MF_STRING | (_fullScreen ? Win32.MF_CHECKED : 0), CmdFullScreen, "Full screen\tCtrl+Shift+F");
         Win32.ModifyMenu(_systemMenu, CmdDeveloperMode, Win32.MF_STRING | (_developerMode ? Win32.MF_CHECKED : 0), CmdDeveloperMode, "Developer mode\tCtrl+Shift+D");
         Win32.ModifyMenu(_systemMenu, CmdDevTools, Win32.MF_STRING | (_developerMode ? 0 : Win32.MF_GRAYED), CmdDevTools, "Developer tools\tF12");
-        Win32.ModifyMenu(_systemMenu, CmdCheckOnStart, Win32.MF_STRING | (_settings.CheckForUpdatesOnStart ? Win32.MF_CHECKED : 0), CmdCheckOnStart, "Check for updates on start");
-        Win32.ModifyMenu(_systemMenu, CmdPreReleases, Win32.MF_STRING | (_settings.IncludePreReleases ? Win32.MF_CHECKED : 0), CmdPreReleases, "Include pre-releases");
     }
 
     private nint OnWindowMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
@@ -399,9 +435,7 @@ public partial class MainWindow : Window
             case CmdDevTools when _developerMode: _session?.OpenDevTools(); break;
             case CmdWebsite: OpenWebsite(); break;
             case CmdCheckForUpdates: _ = CheckForUpdatesAsync(userAsked: true); break;
-            case CmdCheckOnStart: SaveSettings(_settings with { CheckForUpdatesOnStart = !_settings.CheckForUpdatesOnStart }); break;
-            case CmdPreReleases: SaveSettings(_settings with { IncludePreReleases = !_settings.IncludePreReleases }); break;
-            case CmdAbout: ShowAbout(); break;
+            case CmdAbout: OpenSettings(SettingsPage.About); break;
             default: return 0;
         }
 
@@ -471,20 +505,6 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, "The settings could not be saved: " + ex.Message, ProductInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-    }
-
-    private void ShowAbout()
-    {
-        var text = string.Join(Environment.NewLine, [
-            $"{ProductInfo.Name} {AppInfo.Version}",
-            ProductInfo.Tagline,
-            string.Empty,
-            "Source code (MIT): " + ProductInfo.SourceCode.AbsoluteUri,
-            "Updates: " + UpdatePolicy.Explain(_updater.Mode),
-            string.Empty,
-            ProductInfo.Disclaimer,
-        ]);
-        MessageBox.Show(this, text, "About " + ProductInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
