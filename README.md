@@ -29,6 +29,7 @@ SmartScreen and the known limits.
 | Remote: keyboard map and on-screen remote, F12 DevTools (developer mode) | v0.1 |
 | Box screen only; toolbar in developer mode, full screen | v0.1.1 |
 | Installer (Setup.exe), updates from GitHub Releases | v0.2 |
+| Settings window: several profiles, device (MAG) settings, updates, app icon | v0.2 |
 | Track selection, timeshift, more model profiles | planned (Phase 2) |
 | Signed builds, Microsoft Store | planned (later) |
 
@@ -49,13 +50,14 @@ The builds are not code-signed yet, so SmartScreen may warn: **More info** →
 **Run anyway**.
 
 **Updates.** An installed copy checks GitHub Releases when it starts and
-from the title bar menu (right-click the title bar) → **Check for updates**,
-downloads in the background and shows
-"Update ready – Restart now / Later" ("Later" installs it at the next start).
-Only stable releases are offered unless you tick **Include pre-releases** in
-the same menu. No token or account is used, and nothing about you or your
-portal is sent. There is no update check in `--automation` runs, in the
-portable copy or in builds that were not installed with Setup.exe.
+when you choose **Settings → Updates → Check for updates** (also in the title
+bar menu), downloads in the background and offers **Restart and update**
+(in the settings) or "Update ready – Restart now / Later" above the box screen
+("Later" installs it at the next start). Only stable releases are offered
+unless you turn on **Get pre-releases** in Settings → Updates. No token or
+account is used, and nothing about you or your portal is sent. There is no
+update check in `--automation` runs, in the portable copy or in builds that
+were not installed with Setup.exe.
 
 **Where your data is.** Profiles: `%APPDATA%\IPTV OS\STB Emulator`
 (`profiles.json`, `settings.json`). Browser data and logs:
@@ -65,11 +67,24 @@ alone; delete them by hand to remove everything.
 ## Using it
 
 1. Start **IPTV OS STB Emulator** from the Start menu (or
-   `IptvOsStbEmulator.exe` from the portable folder).
-2. In **Settings**, enter the portal URL your provider gave you. A random MAC
-   address (`00:1A:79:…`) is filled in; change it to the one your provider
-   registered. Choose the model.
+   `IptvOsStbEmulator.exe` from the portable folder). The first start opens
+   the **Settings**.
+2. On **Portal**, enter the portal URL your provider gave you. On **Device**,
+   a random MAC address (`00:1A:79:…`) is filled in; change it to the one your
+   provider registered, and choose the model.
 3. **Save and open**. The keyboard is the remote control.
+
+**Settings** (Ctrl+Shift+S, or right-click the title bar → Settings):
+
+| Page | What you set |
+|---|---|
+| Profiles | several boxes, each with its own portal, MAC and portal data; new, duplicate, delete, switch |
+| Portal | profile name, portal URL |
+| Device | model, MAC address (random, copy), serial number, language, time zone, user agent |
+| Video and screen | the box screen resolution; start in full screen |
+| Remote control | the keyboard keys of the remote and the window's own keys |
+| Updates | version, check for updates, restart and update, check on start, pre-releases |
+| About | version, licence, links |
 
 Keys: arrows, Enter = OK, Backspace = Back, Esc = Exit, digits,
 PageUp/PageDown, Tab / Shift+Tab = channel +/−, F1–F4 = red/green/yellow/blue,
@@ -180,9 +195,10 @@ content and streams from), sending the MAC, serial and model of your profile
 the way a MAG box does. A copy installed with Setup.exe also asks GitHub
 (`api.github.com`, and GitHub's download servers when there is an update) for
 new releases of this project, at start and when you choose Check for updates
-in the title bar menu; it sends no account, token or data about you or your
-portal, and you can turn it off (title bar menu → Check for updates on
-start). No telemetry, no data to IPTV OS. Details: [PRIVACY.md](PRIVACY.md).
+in Settings → Updates; it sends no account, token or data about you or your
+portal, and you can turn it off (Settings → Updates → Check for updates when
+the app starts). No telemetry, no data to IPTV OS. Details:
+[PRIVACY.md](PRIVACY.md).
 
 ## Code signing policy
 
@@ -225,7 +241,8 @@ src/IptvOs.StbEmulator.App    WPF desktop app (Windows only): WebView2, libmpv
 tests/IptvOs.StbEmulator.Core.Tests   unit tests (any OS)
 tests/shim                    Node tests of the box API script (any OS)
 tests/fixtures, tests/e2e     local test portal and end-to-end scripts (CI, Windows)
-build/                        pinned libmpv build, Velopack packing, install test
+build/                        pinned libmpv build, Velopack packing, install test,
+                              app icon (BrandIcon.cs, drawn at build time)
 docs/adr/                     architecture decision records
 ```
 
@@ -240,3 +257,7 @@ MAC addresses and account keys before you attach logs or screenshots.
 
 [MIT](LICENSE). Third-party components and their licences are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+The IPTV OS name and logo (the app icon, drawn by `build/BrandIcon.cs`, and the
+mark in the settings window) belong to IPTV OS and are not covered by the MIT
+licence. Forks should use their own name and icon.
