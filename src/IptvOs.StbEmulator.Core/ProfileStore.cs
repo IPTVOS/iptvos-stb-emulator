@@ -82,4 +82,66 @@ public sealed record ProfileFile
         ActiveProfile = profile.Name,
         Profiles = [.. Profiles.Where(p => p.Name != profile.Name), profile],
     };
+
+    /// <summary>
+    /// A profile name not used in <paramref name="taken"/>: <paramref name="wanted"/>
+    /// itself, else "wanted 2", "wanted 3", … (compared without case, as the
+    /// browser data folder of a profile is named after it).
+    /// </summary>
+    public static string UniqueName(string wanted, IEnumerable<string> taken)
+    {
+        ArgumentNullException.ThrowIfNull(taken);
+        var used = new HashSet<string>(taken, StringComparer.OrdinalIgnoreCase);
+        var name = string.IsNullOrWhiteSpace(wanted) ? "Box" : wanted.Trim();
+        if (!used.Contains(name))
+        {
+            return name;
+        }
+
+        for (var i = 2; ; i++)
+        {
+            var candidate = name + " " + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!used.Contains(candidate))
+            {
+                return candidate;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Problems that stop the list from being saved: no profile, empty or
+    /// repeated names, and the problems of each profile (prefixed with its name).
+    /// </summary>
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (Profiles.Count == 0)
+        {
+            errors.Add("Add at least one profile.");
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in Profiles)
+        {
+            if (string.IsNullOrWhiteSpace(p.Name))
+            {
+                errors.Add("Every profile needs a name.");
+                continue;
+            }
+
+            if (!seen.Add(p.Name.Trim()))
+            {
+                errors.Add($"Two profiles are called \"{p.Name.Trim()}\". Give each profile its own name.");
+            }
+
+            errors.AddRange(p.Validate().Select(e => $"{p.Name.Trim()}: {e}"));
+        }
+
+        if (ActiveProfile is not null && !Profiles.Any(p => p.Name == ActiveProfile))
+        {
+            errors.Add($"The profile to open (\"{ActiveProfile}\") is not in the list.");
+        }
+
+        return errors;
+    }
 }
