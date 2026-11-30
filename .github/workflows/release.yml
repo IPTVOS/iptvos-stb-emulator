@@ -153,12 +153,15 @@ jobs:
           VPK_TOKEN: ${{ github.token }}
         run: |
           dotnet tool restore
-          $pre = if ('${{ steps.version.outputs.prerelease }}' -eq 'true') { @('--pre') } else { @() }
+          # @(...) keeps a one-element array; a bare string would be splatted as characters.
+          $pre = @(if ('${{ steps.version.outputs.prerelease }}' -eq 'true') { '--pre' })
           dotnet vpk download github --skip-updates --repoUrl "https://github.com/${{ github.repository }}" --channel win --outputDir artifacts/velopack @pre
           if ($LASTEXITCODE -ne 0) {
             # The first release has no predecessor; it then ships without a delta package.
             "::warning::no previous Velopack release found; this release has no delta package"
             Remove-Item artifacts/velopack -Recurse -Force -ErrorAction SilentlyContinue
+            # Otherwise the runner ends the step with vpk's exit code.
+            $global:LASTEXITCODE = 0
           }
 
       - name: Package installer and update packages (Velopack)
