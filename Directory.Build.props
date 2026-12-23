@@ -1,0 +1,31 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>8.0-recommended</AnalysisLevel>
+
+    <Product>IPTV OS STB Emulator</Product>
+    <Company>IPTV OS contributors</Company>
+    <Copyright>Copyright (c) 2026 IPTV OS contributors</Copyright>
+    <!-- The one place for the version. A release tag must match it:
+         v0.2.0 or v0.2.0-beta.1 for 0.2.0 (see .github/workflows/release.yml). -->
+    <VersionPrefix>0.2.0</VersionPrefix>
+    <VersionSuffix Condition="'$(VersionSuffix)' == ''">dev</VersionSuffix>
+
+    <!-- Reproducible builds: same commit, same SDK, same output. -->
+    <Deterministic>true</Deterministic>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Same runtime list in every project, so one lock file serves both the
+         plain build/test and the win-x64 publish. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <!-- GitHub Actions, or our own CI (build/ci.sh and build/ci.ps1 set IPTVOS_CI). -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(IPTVOS_CI)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <RestoreLockedMode>true</RestoreLockedMode>
+  </PropertyGroup>
+</Project>

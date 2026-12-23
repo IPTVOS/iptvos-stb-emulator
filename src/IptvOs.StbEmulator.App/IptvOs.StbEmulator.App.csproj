@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>IptvOs.StbEmulator.App</RootNamespace>
+    <AssemblyName>IptvOsStbEmulator</AssemblyName>
+    <!-- File description shown by Windows (Task Manager, file properties). -->
+    <AssemblyTitle>IPTV OS STB Emulator</AssemblyTitle>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Function pointers for the DirectComposition and libmpv C APIs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Program.Main runs Velopack's install/update hooks before WPF starts. -->
+    <StartupObject>IptvOs.StbEmulator.App.Program</StartupObject>
+    <!-- The IPTV OS mark, written by WriteBrandIcon before the build (no binary file in the repository).
+         Windows without an Icon of their own show this one too. -->
+    <ApplicationIcon>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)brand\app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <UsingTask TaskName="WriteBrandIcon" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)..\..\build\BrandIcon.cs" />
+    </Task>
+  </UsingTask>
+
+  <Target Name="WriteBrandIcon" BeforeTargets="PrepareForBuild"
+          Inputs="$(MSBuildThisFileDirectory)..\..\build\BrandIcon.cs" Outputs="$(ApplicationIcon)">
+    <WriteBrandIcon OutputFile="$(ApplicationIcon)" />
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <!-- Installer and updates. Keep in step with the vpk tool in .config/dotnet-tools.json. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- App.xaml without a generated Main (see Program.cs). -->
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IptvOs.StbEmulator.Core\IptvOs.StbEmulator.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- libmpv is not in the repository: CI downloads a pinned LGPL build
+         (see build/libmpv.json). A local build without it still runs; Play
+         then reports "no video engine". -->
+    <None Include="$(MSBuildThisFileDirectory)..\..\artifacts\libmpv\libmpv-2.dll"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\libmpv\libmpv-2.dll')"
+          Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

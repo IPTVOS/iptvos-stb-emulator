@@ -1,0 +1,16 @@
+bin/
+obj/
+out/
+artifacts/
+TestResults/
+ci-logs/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+*.binlog
+
+# Local libmpv copies; the DLL is fetched by the build, never committed.
+libmpv-2.dll
+mpv-*.7z
